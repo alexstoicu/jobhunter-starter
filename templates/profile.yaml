@@ -1,0 +1,26 @@
+example: true   # delete this line once everything below is yours
+
+# Where you live and your hard limits. Used for the commute and the filters; the address goes only to the
+# free geocoder (OpenStreetMap Nominatim) to work out drive times.
+home_address: "100 Example Street, Columbus, OH 43215"
+max_commute_minutes: 30
+salary_floor_usd: 60000
+
+# On-site and hybrid jobs must be in one of these cities. The commute limit still applies on top.
+location:
+  name: Columbus                 # how the area is called on the dashboard and in prompts
+  state: Ohio
+  state_code: OH
+  cities: [Columbus, Dublin, Westerville, Hilliard, New Albany, Grove City, Gahanna, Worthington, Upper Arlington]
+  # Cities some employers write without the state. List only names that are unlikely to mean another place.
+  unique_cities: [Westerville, Upper Arlington]
+
+# Official wage data for pay estimates, one or two metro areas: "00" + the 5-digit CBSA code of your metro area.
+# Find the code by searching for "CBSA code <your city>". Leave {} to skip.
+bls_areas:
+  "0018140": Columbus, OH
+
+# Never shown, never applied to: your current employer, for a start.
+excluded_employers: [Example Analytics]
+# Employers you lost interest in.
+crossed_out_employers: []

@@ -1,0 +1,73 @@
+example: true   # delete this line once everything below is yours
+
+# Claim bank: your whole work history as numbered facts. Resumes are built only from this file: the AI may
+# select, reorder and reword these lines, never add one. So write everything that is true and useful here,
+# more than fits on one resume, and nothing that isn't.
+#
+# - Every id is unique. Bullets start with their role's id (acme.1), skills with sk., summary lines with sum.,
+#   projects with proj., recognition with rec.
+# - Put text that contains a comma, colon or # in double quotes.
+# - Dates: "2021-03", "2021" (education) or present.
+# Check it with: .venv\Scripts\python -m jobhunter.claims
+header:
+  name: Jordan Sample
+  credentials: "Data Analyst"        # line under the name; may be empty
+  phone: "(555) 555-0100"
+  email: jordan@example.com
+  location: "Columbus, OH"
+
+summary:
+  - {id: sum.1, text: "Data analyst with six years of experience in reporting for sales and operations teams."}
+  - {id: sum.2, text: "Builds dashboards that replace manual weekly reports."}
+
+skills:                              # group names are yours to choose
+  tools:
+    - {id: sk.sql, text: SQL}
+    - {id: sk.tableau, text: Tableau}
+    - {id: sk.excel, text: "Excel (pivot tables, Power Query)"}
+  methods:
+    - {id: sk.reporting, text: Business reporting}
+    - {id: sk.quality, text: Data quality checks}
+
+roles:                               # newest first
+  - id: analytics
+    title: Data Analyst
+    employer: Example Analytics
+    location: "Columbus, OH"
+    start: "2021-03"
+    end: present
+    bullets:
+      - {id: analytics.1, text: "Built and maintain 12 Tableau dashboards used weekly by the sales and operations teams."}
+      - {id: analytics.2, text: "Wrote SQL checks that flag missing or duplicate orders before the monthly report goes out."}
+      - {id: analytics.3, text: "Coordinated the move of 30 Excel reports to Tableau with four departments."}
+  - id: break
+    title: "Career break: family care"
+    start: "2020-06"
+    end: "2021-02"
+    always_brief: true               # shown as one line with its first bullet, never expanded
+    bullets:
+      - {id: break.1, text: "Full-time family care; completed an online SQL course."}
+  - id: retail
+    title: Reporting Assistant
+    employer: Sample Retail Co.
+    location: "Dayton, OH"
+    start: "2018-01"
+    end: "2020-05"
+    bullets:
+      - {id: retail.1, text: "Prepared weekly sales reports in Excel for 15 stores."}
+      - {id: retail.2, text: "Answered data questions from store managers and corrected source errors."}
+
+education:
+  - {id: edu.1, degree: "B.S. in Economics", school: Example State University, location: "Columbus, OH", start: "2013", end: "2017", note: ""}
+
+projects:                            # optional section; leave items as [] if you have none
+  heading: Projects
+  start: "2023-01"
+  end: present
+  items:
+    - {id: proj.1, text: "Public dashboard of city bike-share trips, updated monthly from open data."}
+
+recognition: []                      # awards, publications: {id: rec.1, text: "..."}
+languages:
+  - {id: lang.1, text: English (native)}
+  - {id: lang.2, text: Spanish (conversational)}

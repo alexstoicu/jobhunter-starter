@@ -1,0 +1,644 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Review Queue</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --surface: #ffffff; --text: #1d1f21; --muted: #62666b; --line: #e3e1dc;
+    --accent: #1f6f5c; --accent-soft: #e2f0eb; --warn: #8a5a00; --warn-soft: #fbefd6;
+    --bad: #9b2c2c; --bad-soft: #f8e1e1; --chip: #efeee9; --s1: #1f6f5c; --s2: #b07d1a; --s3: #5a6fb0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #141618; --surface: #1d2023; --text: #e7e6e3; --muted: #9a9ea3; --line: #2e3236;
+      --accent: #5cc4a6; --accent-soft: #1d3530; --warn: #e2b04a; --warn-soft: #3a3020;
+      --bad: #ee8b8b; --bad-soft: #3a2222; --chip: #2a2e31; --s1: #5cc4a6; --s2: #e2b04a; --s3: #8fa3e6;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #141618; --surface: #1d2023; --text: #e7e6e3; --muted: #9a9ea3; --line: #2e3236;
+    --accent: #5cc4a6; --accent-soft: #1d3530; --warn: #e2b04a; --warn-soft: #3a3020;
+    --bad: #ee8b8b; --bad-soft: #3a2222; --chip: #2a2e31; --s1: #5cc4a6; --s2: #e2b04a; --s3: #8fa3e6;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 20px 16px 64px; }
+  h1 { font-size: 22px; margin: 0 0 2px; letter-spacing: -0.01em; }
+  h2 { font-size: 16px; margin: 24px 0 10px; color: var(--text); font-weight: 700; }
+  .sub { color: var(--muted); font-size: 13px; margin: 0 0 14px; }
+  button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--line);
+           background: var(--surface); color: var(--text); padding: 8px 14px; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600;
+                   width: 100%; margin-top: 14px; padding: 11px; }
+  .err { color: var(--bad); font-size: 13px; min-height: 18px; margin-top: 8px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+  .tile { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .tile b { display: block; font-size: 24px; font-variant-numeric: tabular-nums; }
+  .tile span { color: var(--muted); font-size: 13px; }
+  .hists { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 10px; }
+  .hist { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .cols { display: flex; gap: 2px; height: 90px; margin-top: 10px; border-bottom: 1px solid var(--line); }
+  .col { flex: 1; display: flex; align-items: flex-end; justify-content: center; position: relative; outline-offset: -1px; }
+  .col i { width: 100%; max-width: 24px; background: var(--accent); border-radius: 4px 4px 0 0; }
+  .col:hover i, .col:focus i { opacity: .75; }
+  .col:hover::after, .col:focus::after { content: attr(data-tip); position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); z-index: 2;
+          background: var(--text); color: var(--bg); font-size: 13px; padding: 3px 8px; border-radius: 6px; white-space: nowrap; pointer-events: none; }
+  .col:first-child::after, .col:nth-child(2)::after { left: 0; transform: none; }
+  .col:last-child::after, .col:nth-last-child(2)::after { left: auto; right: 0; transform: none; }
+  .colx { display: flex; justify-content: space-between; color: var(--muted); font-size: 13px; margin-top: 4px; }
+  .tablewrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; }
+  th:first-child, td:first-child { text-align: left; }
+  .tabs { display: flex; gap: 6px; margin: 22px 0 4px; flex-wrap: wrap; }
+  .tabs button[aria-selected=true] { background: var(--text); color: var(--bg); border-color: var(--text); }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px;
+          margin: 10px 0; }
+  .card.queued { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .card .head { display: flex; gap: 12px; align-items: flex-start; }
+  .card .head > div:not(.score) { flex: 1; min-width: 0; }
+  .score { flex: none; align-self: flex-start; padding: 1px 7px; border-radius: 6px; line-height: 1.4;
+           font-weight: 700; font-size: 14px; background: var(--chip); font-variant-numeric: tabular-nums; }
+  .score.hi { background: var(--accent-soft); color: var(--accent); }
+  .score.mid { background: var(--warn-soft); color: var(--warn); }
+  .card h3 { margin: 0; font-size: 16px; line-height: 1.35; }
+  .card h3 a { color: inherit; text-decoration: none; }
+  .card h3 a:hover { text-decoration: underline; }
+  .emp { color: var(--muted); font-size: 14px; margin: 2px 0 8px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { background: var(--chip); border-radius: 999px; padding: 2px 10px; font-size: 12.5px; }
+  .chip.good { background: var(--accent-soft); color: var(--accent); }
+  .chip.warn { background: var(--warn-soft); color: var(--warn); }
+  .chip.bad { background: var(--bad-soft); color: var(--bad); }
+  .summary { margin: 10px 0 0; font-size: 14.5px; }
+  .why { margin: 4px 0 0; font-size: 13.5px; color: var(--muted); }
+  .lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 4px 18px; margin-top: 8px; font-size: 13.5px; }
+  .lists ul { margin: 2px 0 0; padding-left: 18px; }
+  .lists b { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  .pay { margin-top: 10px; font-size: 13.5px; }
+  .pay small { color: var(--muted); }
+  details { margin-top: 8px; }
+  summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+  .snippet { white-space: pre-wrap; font-size: 13.5px; color: var(--muted); margin-top: 6px; }
+  .bars { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 8px 16px; }
+  .bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; padding: 7px 0;
+         border-bottom: 1px solid var(--line); font-size: 14px; }
+  .bar:last-child { border-bottom: 0; }
+  .bar i { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--accent); opacity: .75; }
+  .bar em { font-style: normal; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+  .stack { grid-column: 1 / -1; display: flex; height: 8px; border-radius: 3px; overflow: hidden; background: var(--chip); }
+  .stack span { display: block; height: 100%; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); margin: 6px 0; }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px;
+                         margin-right: 6px; vertical-align: -1px; background: var(--c); }
+  .est { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .est input[type=range] { width: 100%; accent-color: var(--accent); }
+  .est .out { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .wl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 8px 0;
+        border-bottom: 1px solid var(--line); font-size: 14px; }
+  .wl small { grid-column: 1 / -1; color: var(--muted); }
+  .empty { color: var(--muted); padding: 12px 0; }
+  .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .hidden { display: none !important; }  /* must beat later display rules, e.g. .reasons */
+  .i { display: inline-grid; place-items: center; width: 18px; height: 18px; padding: 0; margin-left: 6px;
+       border-radius: 50%; font: italic 600 11px/1 Georgia, serif; color: var(--muted); vertical-align: 1px;
+       border: 1px solid var(--muted); background: transparent; text-transform: none; letter-spacing: 0; }
+  .i[aria-expanded=true] { background: var(--text); color: var(--bg); border-color: var(--text); }
+  .infobox { display: block; margin: 6px 0 2px; padding: 8px 10px; border-radius: 8px; background: var(--chip);
+             color: var(--text); font-size: 13px; font-weight: 400; text-transform: none; letter-spacing: 0; line-height: 1.45; }
+  .infobox.hidden { display: none; }
+  .n { color: var(--muted); font-variant-numeric: tabular-nums; margin-right: 6px; }
+  .sec { border-top: 1px solid var(--line); margin-top: 14px; }
+  .sec > summary.sechead { list-style: none; cursor: pointer; padding: 16px 0 10px; font-size: 21px; font-weight: 800; letter-spacing: -0.01em;
+                           color: var(--text); display: flex; align-items: baseline; gap: 8px; }
+  .sec > summary.sechead::-webkit-details-marker { display: none; }
+  .sec > summary.sechead::before { content: "▸"; color: var(--muted); font-size: 14px; width: 14px; flex: none; transition: transform .15s; }
+  .sec[open] > summary.sechead::before { transform: rotate(90deg); }
+  .sec > summary.sechead .infobox { font-size: 13px; font-weight: 400; letter-spacing: 0; }
+  .rejected-line { padding: 10px 14px; font-size: 14px; opacity: .85; }
+  .rejected-line .emp-inline { color: var(--muted); }
+  .rejected-line .no { color: var(--bad); font-weight: 600; }
+  .rejected-line .reasons { margin-top: 6px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
+  .actions button { padding: 8px 16px; }
+  .approve { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+  .reject { color: var(--bad); border-color: var(--bad); }
+  .reasons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .reasons button { padding: 4px 10px; font-size: 13px; border-radius: 999px; }
+  .decided { margin-top: 10px; font-size: 13.5px; font-weight: 600; }
+  .decided.ok { color: var(--accent); } .decided.no { color: var(--bad); }
+  .warnbar { background: var(--warn-soft); color: var(--warn); border-radius: 10px; padding: 10px 12px; font-size: 13.5px; margin-top: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <section id="app">
+    <div class="top">
+      <div>
+        <h1>Review Queue</h1>
+        <p class="sub" id="updated"></p>
+      </div>
+    </div>
+    <div id="err" class="err" role="alert"></div>
+    <div class="tiles" id="tiles"></div>
+    <div class="tabs" id="tabs" role="tablist"></div>
+    <div id="panels"></div>
+  </section>
+</main>
+
+<script>
+const REJECT_REASONS = ["Too far", "Too junior", "Too senior", "Wrong lane", "Pay too low", "Not interested", "Other"];
+let DATA = null, decisions = {};
+const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch {} };
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const money = (n) => "$" + Math.round(n / 1000) + "k";
+const num = (n) => Math.round(n || 0).toLocaleString();
+let LANES = {};   // lane key -> name, from private/tracks.yaml
+let SET = {};     // area, commute, pay floor and age limit, from the settings
+const href = (u) => /^https?:\/\//i.test(u || "") ? esc(u) : "#";  // feed links: web addresses only
+const STEPS = [["screen", "Screening", "--s1"], ["tailor", "Tailoring", "--s2"], ["verify", "Verifying", "--s3"]];
+let usageModel = null;
+
+// Explanations behind the (i) buttons.
+let INFO = {}, REASONS = [];
+function explain(d) {
+  const s = d.settings, floor = "$" + num(s.floor);
+  const picks = d.tracks.map((t) => `${t.per_day} from ${t.name} (fit ${t.min_fit}+)`).join(", ");
+  INFO = {
+    "postings seen": "Every posting the Scout read from the employers' job feeds, before any filtering.",
+    "passed hard filters": "Postings that survived the free code filters (age, title, shift, location and commute, pay floor, lane keywords, duplicates) and went on to the AI Screener.",
+    "after screening": "Jobs the Screener kept: they fit your tracks and level, with no deal-breakers. Ranked by fit score plus lane, freshness and commute bonuses.",
+    "to approve": "Applications with a finished, fact-checked resume waiting for your Approve or Reject.",
+    "To approve": "Each of these has a tailored resume built only from your claim bank and fact-checked line by line. Approve sends it to the Submitter; Reject takes it off the list for good.",
+    "Approved": "Applications you approved. The Submitter fills the employer's form on the next overnight run.",
+    "To prepare": `Today's top picks: up to ${picks} a day. Their resumes are built on the next nightly run.`,
+    "Rejected by you": "Jobs you rejected, with your reason, for the last 14 days. A rejected job never comes back: if the employer reposts it, the Scout recognizes it and skips it.",
+    "Needs you": "The Submitter stopped: a question your answer bank doesn't cover, an account or email-verification step, a CAPTCHA, or a site it can't fill yet. Answer here and it retries; your answers are saved for next time.",
+    "Ready to submit": "The employer's form is filled in up to its last page. Check the answers and screenshot, then tap Submit. (Once the forms prove right, auto_submit in config.yaml removes this second tap.)",
+    "Near misses": "Nearby or remote jobs with a fitting title that a rule excluded in the last 14 days. If one looks right, bring it back: it gets screened and a resume, whatever the rule said.",
+    "Weaker matches": "Jobs below this track's bar that were already on your list. They're kept until they close or expire; new ones this weak don't get on the list.",
+    "Closed or expired": `Prepared applications taken off the list by the nightly check: the employer removed the posting, or it is over ${s.max_age} days old.`,
+    "Submitted": "Applications sent in the last 30 days, with the answers entered and the confirmation screenshot.",
+    "Other candidates": `Screened jobs that weren't picked automatically. Tap Prepare application on any of them to get a tailored resume on the next run; your own picks don't use up the daily slots. They stay until they expire (${s.max_age} days after posting) or the employer removes them.`,
+    "Dropped by the Screener": "Jobs the AI Screener rejected after reading the full posting. Shown for 14 days so you can catch misreads.",
+    "Why postings were filtered out": "The free code filters that ran before any AI step, with how many postings each one removed. Tap a reason for what it means.",
+    "Candidates by employer": "How many jobs from each employer are currently candidates or queued.",
+    "Postings seen by employer": "How many postings the Scout read from each employer's feed. Big employers post worldwide; most of their postings fail the location filter.",
+    "tokens per screened job": "Average Claude tokens (input + output) used to screen one job. Several jobs share one call, so the fixed part of the prompt is split between them.",
+    "tokens per prepared application": "Average Claude tokens to tailor and verify one application's resume.",
+    "API-equivalent, 30 days": "What these calls would have cost on Anthropic's pay-per-use API, as reported by Claude Code. On a subscription you don't pay this; it shows how much of the plan's usage the pipeline consumes.",
+    "Claude calls, 30 days": "Number of headless Claude runs in the last 30 days. Failed calls are retried on the next run.",
+    "Tokens per day": "Claude tokens used each day, split by pipeline step. A token is roughly three-quarters of a word.",
+    "Estimator": "Projects daily Claude usage for a given number of prepared applications per day, from the averages measured so far.",
+    "Watchlist": "Employers whose own job feeds the Scout reads every night (private/watchlist.yaml). 'pending' means their careers site runs on a platform the Scout can't read yet.",
+  };
+  REASONS = [  // matched by prefix
+    ["posted over", `The posting is older than ${s.max_age} days. Old postings are often filled, so they're skipped.`],
+    ["title: excluded role type or level", "The title contains one of your title_exclude words (private/tracks.yaml)."],
+    ["title: none of your title words", "The title contains none of your title_include words (private/tracks.yaml)."],
+    ["shift or weekend work", "The title names shifts, nights, weekends, 12-hour or 4x10 schedules."],
+    ["location outside your area", `On-site or hybrid outside the ${s.area} area (or a location the Scout couldn't place in it).`],
+    ["commute", `Drive time from home is over ${s.commute} minutes (measured without traffic).`],
+    ["pay up to", `The posted pay range tops out below ${floor} a year.`],
+    ["no lane keywords", "The full posting mentions none of your lanes' keywords (private/tracks.yaml)."],
+    ["location outside the US", "On-site in another country."],
+    ["details missing", "The details didn't load (the employer's site was limiting requests). The Scout reads these again on its next runs."],
+    ["remote outside the US", "A remote role tied to another country."],
+    ["excluded employer", "An employer you excluded or crossed out (private/profile.yaml)."],
+    ["could not route", "The commute couldn't be calculated for that city."],
+    ["repost", "The same job (employer, title, location) was already seen recently."],
+  ];
+}
+const reasonInfo = (r) => (REASONS.find(([p]) => (r || "").startsWith(p)) || [, null])[1];
+
+// A label with an (i) button; the explanation toggles open below it.
+function term(label, text = INFO[label], extra = "") {
+  if (!text) return esc(label) + extra;
+  return `<span data-term>${esc(label)}${extra}<button type="button" class="i" aria-expanded="false" aria-label="What does this mean?">i</button>`
+       + `<span class="infobox hidden">${esc(text)}</span></span>`;
+}
+const h2 = (label, extra = "") => `<h2>${term(label, INFO[label], extra)}</h2>`;
+
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest(".i");
+  if (!btn) return;
+  e.preventDefault();  // inside a section header, the (i) must not fold the section
+  e.stopPropagation();
+  const box = btn.closest("[data-term]").querySelector(".infobox");
+  const open = box.classList.toggle("hidden") === false;
+  btn.setAttribute("aria-expanded", open);
+});
+
+// Decisions show on screen at once and are saved on this PC. A failed save puts the card back and says why.
+let saveChain = Promise.resolve();
+const justRejected = new Set();  // rejected during this visit: shown as a one-line card until the page reloads
+
+function saveDecision(id, decision, reason, given = null) {
+  const before = decisions[id];
+  const entry = { decision, reason, at: new Date().toISOString(), ...(given ? { answers: given } : {}) };
+  decisions = { ...decisions, [id]: entry };
+  if (decision === "reject") justRejected.add(id);
+  render(DATA);
+  saveChain = saveChain.then(async () => {
+    const res = await fetch("decision", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, entry }) });
+    if (!res.ok) throw new Error(`the dashboard answered ${res.status}`);
+  }).catch((err) => {
+    decisions = { ...decisions };
+    if (before) decisions[id] = before; else delete decisions[id];
+    justRejected.delete(id);
+    render(DATA);
+    alert("Couldn't save: " + err.message);
+  });
+}
+
+function openPdf(id) {
+  const j = DATA.candidates.find((x) => x.id === id);
+  const url = URL.createObjectURL(new Blob([b64(j.resume.pdf)], { type: "application/pdf" }));
+  const a = document.createElement("a");
+  a.href = url; a.target = "_blank"; a.rel = "noopener"; a.download = j.resume.file + ".pdf";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+async function load() {
+  const get = async (file) => (await fetch(file, { cache: "no-store" }));
+  const [data, saved] = await Promise.all([get("data.json"), get("decisions.json")]);
+  if (!data.ok) throw new Error("No dashboard data yet. It is written by the nightly run.");
+  DATA = await data.json();
+  LANES = { ...DATA.lanes, other: "Other" }; SET = DATA.settings;
+  explain(DATA); buildTabs(DATA);
+  decisions = saved.ok ? await saved.json() : {};
+  render(DATA);
+}
+
+function list(title, items) {
+  return items && items.length ? `<div><b>${title}</b><ul>${items.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "";
+}
+
+// Rejected jobs collapse to one line. Reason chips show only right after rejecting, until the page reloads.
+function rejectedLine(j, i) {
+  const reason = pending(j)?.reason || (j.status === "rejected" ? j.status_reason : null);
+  const chips = justRejected.has(j.id) && !reason
+    ? `<div class="reasons">${REJECT_REASONS.map((r) =>
+        `<button type="button" data-act="reason" data-id="${j.id}" data-reason="${esc(r)}">${esc(r)}</button>`).join("")}</div>` : "";
+  return `<article class="card rejected-line"><span class="n">${i + 1}.</span><b>${esc(j.title)}</b>
+    <span class="emp-inline">· ${esc(j.employer)}</span> — <span class="no">Rejected${reason ? ` (${esc(reason)})` : ""}</span>${chips}</article>`;
+}
+
+function card(j, i) {
+  if (j.status === "rejected" || pending(j)?.decision === "reject") return rejectedLine(j, i);
+  const s = j.screen;
+  const chips = [];
+  if (s) {
+    chips.push(`<span class="chip good">${esc(LANES[s.lane] || s.lane)}</span>`);
+    chips.push(`<span class="chip">${esc(s.role_type)} · ${esc(s.seniority)}${s.manages_people ? " · manages people" : ""}</span>`);
+    if (s.travel_pct) chips.push(`<span class="chip${s.travel_pct > 25 ? " warn" : ""}">Travel ${s.travel_pct}%</span>`);
+  } else {
+    for (const l of (j.lanes || "").split(",").filter(Boolean)) chips.push(`<span class="chip good">${esc(LANES[l] || l)}</span>`);
+  }
+  if (j.work_mode === "remote") chips.push(`<span class="chip good">Remote</span>`);
+  else {
+    const borderline = j.drive_min > SET.borderline;
+    chips.push(`<span class="chip${borderline ? " warn" : ""}">${j.work_mode === "hybrid" ? "Hybrid" : "On-site"} · ${esc(j.city || "place unknown")}${j.drive_min == null ? "" : ` · ${Math.round(j.drive_min)} min · ${Math.round(j.drive_miles)} mi`}${borderline ? " (borderline in traffic)" : ""}</span>`);
+  }
+  if (j.age_days != null) chips.push(`<span class="chip">Posted ${j.age_days === 0 ? "today" : j.age_days + " d ago"}</span>`);
+  for (const f of (s && s.red_flags) || []) chips.push(`<span class="chip bad">${esc(f)}</span>`);
+  const closed = ((s && s.red_flags) || []).find((f) => /deadline.*(passed|expired|closed)|no longer accepting|position (has been )?filled/i.test(f));
+  if (closed) chips.unshift(`<span class="chip bad"><b>May already be closed</b></span>`);
+
+  let pay;
+  if (s && s.salary) {
+    const p = s.salary;
+    pay = p.source === "posted"
+      ? `<b>Posted ${money(p.min)}–${money(p.max)}</b> · enter <b>${money(s.apply_figure)}</b>`
+      : `<b>Estimated ${money(p.min)}–${money(p.max)}</b> (${esc(p.confidence)} confidence) · enter <b>${money(s.apply_figure)}</b><br><small>${esc(p.basis)}</small>`;
+  } else {
+    pay = j.salary_max ? `<b>Posted ${money(j.salary_min)}–${money(j.salary_max)}</b>` : `<small>Salary not posted · estimate after screening</small>`;
+  }
+  const score = s ? `<div class="score ${s.fit_score >= 75 ? "hi" : s.fit_score >= 60 ? "mid" : ""}" title="Fit score">${s.fit_score}</div>` : "";
+  const section = (label, text) => text ? `<details><summary>${label}</summary><div class="snippet">${esc(text)}</div></details>` : "";
+  return `<article class="card${j.status === "prepared" && !decisions[j.id] ? " queued" : ""}">
+    <div class="head">${score}<div>
+      <h3><span class="n">${i + 1}.</span><a href="${href(j.url)}" target="_blank" rel="noopener noreferrer">${esc(j.title)}</a></h3>
+      <div class="emp">${esc(j.employer)}${j.status === "screened_out" ? ` · <span style="color:var(--bad)">dropped: ${esc(j.status_reason)}</span>` : ""}</div>
+    </div></div>
+    <div class="chips">${chips.join("")}</div>
+    ${s ? `<p class="summary">${esc(s.summary)}</p><p class="why">${esc(s.why)}</p>` : ""}
+    ${s ? `<div class="lists">${list("Matches", s.matched)}${list("Gaps", s.gaps)}</div>` : ""}
+    <div class="pay">${pay}</div>
+    ${section("Duties", j.duties)}${section("Requirements", j.requirements)}
+    ${resumeBlock(j)}${prepareBlock(j)}
+  </article>`;
+}
+
+const appliedBtn = (id) => `<button type="button" data-act="applied" data-id="${id}" title="Use this when you applied on the employer's site yourself">I applied myself</button>`;
+const rejectBtn = (id) => `<button type="button" class="reject" data-act="reject" data-id="${id}">Reject</button>`;
+
+function prepareBlock(j) {
+  const d = pending(j);
+  if (d?.decision === "prepare" || j.status === "queued")
+    return `<div class="decided ok">${j.picked_by === "auto" ? "Today's pick" : "Picked by you"} · the resume is built on the overnight run (1:00 AM)</div>
+      ${j.status === "queued" ? `<div class="actions">${rejectBtn(j.id)}</div>` : ""}`;
+  if (j.status !== "candidate") return "";
+  return `<div class="actions"><button type="button" class="approve" data-act="prepare" data-id="${j.id}">Prepare application</button>${rejectBtn(j.id)}</div>`;
+}
+
+function resumeBlock(j) {
+  if (!j.resume) return "";
+  const v = j.resume.verification, removed = Object.keys(v.rejected || {}).length;
+  const check = `Every line cites your claim bank and passed an AI fact-check` +
+    (removed ? `; ${removed} line${removed > 1 ? "s" : ""} that overstated a claim ${removed > 1 ? "were" : "was"} removed.` : ".");
+  const d = pending(j);
+  let actions;
+  if (d) {
+    actions = {
+      approve: `<div class="decided ok">Approved · the Submitter fills the form overnight</div>`,
+      reject: `<div class="decided no">Rejected${d.reason ? ` (${esc(d.reason)})` : ""}</div>`,
+      submit: `<div class="decided ok">Submit confirmed · it goes out overnight</div>`,
+      applied: `<div class="decided ok">Marked as applied by you</div>`,
+      retry: `<div class="decided ok">Retry requested · the Submitter tries again overnight</div>`,
+      answers: `<div class="decided ok">Answers saved · the Submitter retries overnight</div>`,
+    }[d.decision];
+  } else if (j.status !== "prepared") {
+    actions = submissionBlock(j);
+  } else {
+    actions = `<div class="actions">
+        <button type="button" class="approve" data-act="approve" data-id="${j.id}">Approve</button>${appliedBtn(j.id)}${rejectBtn(j.id)}
+        ${j.resume.pdf ? `<button type="button" data-act="pdf" data-id="${j.id}">Open PDF</button>` : ""}
+      </div>`;
+  }
+  const ai = j.resume.ai_screen, kw = j.resume.keywords;
+  const fit = (ai ? `<p class="sub" style="margin:8px 0 0"><b>Mock AI screen: ${Math.round(ai.score)}/100</b>${ai.before != null ? ` (first version ${Math.round(ai.before)})` : ""}${ai.missing.length ? ` · not shown: ${esc(ai.missing.join("; "))}` : ""}</p>` : "") +
+    (kw ? `<p class="sub" style="margin:4px 0 0">Keywords shown: ${kw.shown.length} of ${kw.shown.length + kw.supported_not_shown.length + kw.not_claimed.length}${kw.not_claimed.length ? ` · not in your experience: ${esc(kw.not_claimed.join(", "))}` : ""}</p>` : "");
+  return `${fit}<details><summary>Tailored resume</summary><p class="sub" style="margin:6px 0">${esc(check)}</p>
+    <div class="snippet">${esc(j.resume.text)}</div></details>${actions}`;
+}
+
+// A decision you made that the nightly run hasn't applied yet.
+const PRE_STATE = { restore: ["filtered_out"], prepare: ["candidate"], approve: ["prepared"], submit: ["ready"], answers: ["needs_you"],
+  applied: ["prepared", "approved", "ready", "needs_you"], retry: ["needs_you"],
+  reject: ["candidate", "queued", "prepared", "approved", "ready", "needs_you"] };
+function pending(j) {
+  const d = decisions[j.id];
+  return d && (PRE_STATE[d.decision] || []).includes(j.status) ? d : null;
+}
+
+function submissionBlock(j) {
+  const s = j.submission || {};
+  const pdf = j.resume && j.resume.pdf ? `<button type="button" data-act="pdf" data-id="${j.id}">Open PDF</button>` : "";
+  const shot = s.shot ? `<details><summary>Screenshot</summary><img alt="Form screenshot" style="width:100%;border:1px solid var(--line);border-radius:8px;margin-top:6px" src="data:image/jpeg;base64,${s.shot}"></details>` : "";
+  const given = (s.answers || []).length ? `<details><summary>Answers entered (${s.answers.length})</summary><div class="snippet">${
+    s.answers.map((a) => `${esc(a.question)}\n  → ${esc(a.answer)}  [${esc(a.source)}]`).join("\n")}</div></details>` : "";
+  if (j.status === "approved" || j.status === "submit_confirmed")
+    return `<div class="decided ok">${j.status === "approved" ? "Approved" : "Submit confirmed"} · the Submitter runs overnight (1:00 and 3:30 AM)</div><div class="actions">${pdf}</div>`;
+  if (j.status === "submitted")
+{
+    const said = { interview: "Interview stage", declined: "Not selected by employer" }[decisions[j.id]?.decision] || j.status_reason;
+    const days = Math.floor((Date.now() - new Date(j.submitted_at)) / 864e5);
+    return `<div class="decided ${/^not selected/i.test(said || "") ? "no" : "ok"}">Submitted ${new Date(j.submitted_at).toLocaleDateString()} · ${esc(said || `no answer yet (${days} d)`)}</div>${given}${shot}
+      <div class="actions"><button type="button" data-act="interview" data-id="${j.id}">Got an interview</button><button type="button" class="reject" data-act="declined" data-id="${j.id}">They said no</button></div>`;
+  }
+  if (j.status === "ready")
+    return `<div class="decided ok">Form filled up to the Review page. Check the answers, then submit.</div>${given}${shot}
+      <div class="actions"><button type="button" class="approve" data-act="submit" data-id="${j.id}">Submit application</button>
+      ${appliedBtn(j.id)}${rejectBtn(j.id)}${pdf}</div>`;
+  if (j.status === "needs_you") {
+    const items = (s.needs_you || []).map((n, i) => {
+      if (n.question && !n.problem) {
+        const input = n.options && n.options.length
+          ? `<select data-q="${esc(n.question)}"><option value="">Choose…</option>${n.options.map((o) => `<option>${esc(o)}</option>`).join("")}</select>`
+          : `<input data-q="${esc(n.question)}" type="text" placeholder="Your answer">`;
+        return `<div style="margin-top:10px"><b>${esc(n.question)}</b><br>${input}</div>`;
+      }
+      return `<div style="margin-top:10px"><b>${esc(n.step || "")}</b>: ${esc(n.problem || "")}${n.details ? `<div class="snippet">${esc([].concat(n.details).join("\n"))}</div>` : ""}</div>`;
+    }).join("");
+    const askable = (s.needs_you || []).some((n) => n.question && !n.problem);
+    return `<div class="decided no">The Submitter stopped and needs you.</div><div class="settings">${items}
+      <p class="sub" style="margin-top:8px">Answers you give are saved to your answer bank, so the same question never comes back.</p></div>${given}${shot}
+      <div class="actions">${askable ? `<button type="button" class="approve" data-act="answers" data-id="${j.id}">Save answers and retry</button>` : `<button type="button" class="approve" data-act="retry" data-id="${j.id}" title="Use after you fixed the problem, for example clicked the verification email">Retry</button>`}
+      <a href="${href(j.url)}" target="_blank" rel="noopener noreferrer"><button type="button">Open job page</button></a>
+      ${appliedBtn(j.id)}${rejectBtn(j.id)}${pdf}</div>`;
+  }
+  return pdf ? `<div class="actions">${pdf}</div>` : "";
+}
+
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-act]");
+  if (!b) return;
+  const id = Number(b.dataset.id);
+  try {
+    const act = b.dataset.act;
+    if (act === "pdf") openPdf(id);
+    else if (act === "approve" || act === "prepare" || act === "submit" || act === "reject" || act === "applied" || act === "retry" || act === "restore" || act === "interview" || act === "declined") saveDecision(id, act, null);
+    else if (act === "answers") {
+      const card = b.closest(".card"), given = {};
+      card.querySelectorAll("[data-q]").forEach((el) => { if (el.value.trim()) given[el.dataset.q] = el.value.trim(); });
+      if (!Object.keys(given).length) { alert("Answer at least one question first."); return; }
+      saveDecision(id, "answers", null, given);
+    }
+    else if (act === "reason") {  // optional reason, added on the collapsed "Rejected" line
+      let reason = b.dataset.reason;
+      if (reason === "Other") reason = prompt("Reason (optional):") || "Other";
+      saveDecision(id, "reject", reason);
+    }
+  } catch (err) {
+    alert(err.message);
+    render(DATA);
+  }
+});
+
+function bars(rows, label, value, explain = () => null) {
+  if (!rows.length) return `<p class="empty">Nothing yet.</p>`;
+  const max = Math.max(...rows.map((r) => r[value] || 0), 1);
+  return `<div class="bars">${rows.map((r, i) => `<div class="bar"><span><span class="n">${i + 1}.</span>${term(r[label] ?? "—", explain(r[label]))}</span><em>${r[value] || 0}</em>
+    <i style="width:${Math.max(2, (100 * (r[value] || 0)) / max)}%"></i></div>`).join("")}</div>`;
+}
+
+// One small column chart per measure, all in one color: the measures differ too much in size to share an axis.
+function historyTab(h) {
+  if (!h || !h.weeks.length) return `<p class="empty">Nothing yet.</p>`;
+  const day = (w) => new Date(w + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const sum = (k) => h.weeks.reduce((a, w) => a + w[k], 0);
+  const measures = [["found", "Found"], ["excluded", "Excluded"], ["kept", "Passed the AI screen"], ["prepared", "Resumes prepared"], ["applied", "Applied"], ["interview", "Interviews"]];
+  const chart = ([k, name]) => {
+    const max = Math.max(...h.weeks.map((w) => w[k]), 1);
+    return `<figure class="hist"><figcaption><b>${name}</b> · ${num(sum(k))}</figcaption><div class="cols" role="img" aria-label="${name} per week; the numbers are in the table below">${h.weeks.map((w) =>
+      `<div class="col" tabindex="0" data-tip="Week of ${day(w.week)}: ${num(w[k])}"><i style="height:${w[k] ? Math.max(3, 100 * w[k] / max) : 0}%"></i></div>`).join("")}</div>
+      <div class="colx"><span>${day(h.weeks[0].week)}</span><span>highest week: ${num(max)}</span><span>${day(h.weeks[h.weeks.length - 1].week)}</span></div></figure>`;
+  };
+  const table = (head, rows) => `<div class="tablewrap"><table><thead><tr>${head.map((x) => `<th>${x}</th>`).join("")}</tr></thead><tbody>${rows.map((r) =>
+    `<tr>${r.map((x) => `<td>${typeof x === "number" ? num(x) : esc(x)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+  const keys = measures.map(([k]) => k);
+  return `<p class="sub" style="margin-top:14px">Per week since the start. Point at a column for its number. For your own analysis, every job ever seen is one row in <b>data/history.csv</b> on the PC, refreshed nightly.</p>
+    <div class="hists">${measures.map(chart).join("")}</div>
+    ${section("history-types", "By job type", "", table(["Type", "Track", "Screened", "Passed", "Prepared", "Applied", "Interviews", "Declined"],
+      h.types.map((t) => [LANES[t.lane] || t.lane, (DATA.tracks.find((x) => x.key === t.track) || {}).name || t.track, t.screened, t.kept, t.prepared, t.applied, t.interview, t.declined])))}
+    ${section("history-weeks", "Week by week", "", table(["Week of", ...measures.map(([, n]) => n), "Declined"],
+      h.weeks.slice().reverse().map((w) => [day(w.week), ...keys.map((k) => w[k]), w.declined])))}`;
+}
+
+function renderUsage(usage) {
+  if (!usage.length) return `<p class="empty">No Claude calls logged yet. Usage appears after the first screening run.</p>`;
+  const days = {};
+  for (const r of usage) (days[r.day] ??= {})[r.step] = r;
+  const dayList = Object.keys(days).sort();
+  const total = (step, key) => usage.filter((r) => !step || r.step === step).reduce((a, r) => a + (r[key] || 0), 0);
+  const perJob = (step) => total(step, "jobs") ? total(step, "tokens") / total(step, "jobs") : 0;
+  const screenPerDay = total("screen", "tokens") / Math.max(1, dayList.length);
+  const prepPerApp = perJob("tailor") + perJob("verify");
+  const costPerTok = total(null, "cost_usd") / Math.max(1, total(null, "tokens"));
+  usageModel = { screenPerDay, prepPerApp, costPerTok };
+  const maxDay = Math.max(...dayList.map((d) => STEPS.reduce((a, [k]) => a + ((days[d][k] || {}).tokens || 0), 0)), 1);
+
+  const rows = dayList.slice(-14).reverse().map((d) => {
+    const sum = STEPS.reduce((a, [k]) => a + ((days[d][k] || {}).tokens || 0), 0);
+    const cost = STEPS.reduce((a, [k]) => a + ((days[d][k] || {}).cost_usd || 0), 0);
+    const segs = STEPS.map(([k, , c]) => `<span style="width:${100 * ((days[d][k] || {}).tokens || 0) / maxDay}%;background:var(${c})"></span>`).join("");
+    return `<div class="bar"><span>${d}</span><em>${num(sum)} tok · $${cost.toFixed(2)}</em><div class="stack">${segs}</div></div>`;
+  }).join("");
+
+  const tile = (value, label, extra = "") => `<div class="tile"><b>${value}</b><span>${term(label, INFO[label], extra)}</span></div>`;
+  return `<div class="tiles">
+      ${tile(num(perJob("screen")), "tokens per screened job")}
+      ${tile(prepPerApp ? num(prepPerApp) : "—", "tokens per prepared application")}
+      ${tile("$" + total(null, "cost_usd").toFixed(2), "API-equivalent, 30 days")}
+      ${tile(total(null, "calls"), "Claude calls, 30 days", total(null, "failed") ? ` · ${total(null, "failed")} failed` : "")}
+    </div>
+    ${h2("Tokens per day")}
+    <div class="legend">${STEPS.map(([, n, c]) => `<span style="--c:var(${c})">${n}</span>`).join("")}</div>
+    <div class="bars">${rows}</div>
+    ${h2("Estimator")}
+    <div class="est">
+      <label for="n">Applications prepared per day: <b id="nval">3</b></label>
+      <input id="n" type="range" min="1" max="10" value="3">
+      <div class="out" id="estout"></div>
+      <p class="sub" style="margin:6px 0 0">Daily screening (${num(screenPerDay)} tokens/day so far) plus tailoring and verifying for each application${prepPerApp ? "" : " (measured after the first resume)"}.
+      The API-equivalent dollar figure is what the same calls would cost on the API; on a subscription they count against the plan's usage limits instead.</p>
+    </div>`;
+}
+
+function wireEstimator(u) {
+  const n = $("n"); if (!n) return;
+  const upd = () => {
+    const tokens = u.screenPerDay + n.value * u.prepPerApp;
+    $("nval").textContent = n.value;
+    $("estout").textContent = `≈ ${num(tokens)} tokens/day · ≈ $${(tokens * u.costPerTok).toFixed(2)}/day API-equivalent`;
+  };
+  n.addEventListener("input", upd); upd();
+}
+
+// A collapsible section; open/closed is remembered per section on this device.
+const CLOSED_BY_DEFAULT = new Set(["Near misses", "Weaker matches", "Closed or expired", "Submitted", "Dropped by the Screener", "Rejected by you"]);
+function section(key, label, extra, body) {
+  const savedState = lsGet("jh-sec-" + key);
+  const open = savedState ? savedState === "1" : !CLOSED_BY_DEFAULT.has(label);
+  return `<details class="sec" data-sec="${esc(key)}"${open ? " open" : ""}><summary class="sechead">${term(label, INFO[label], extra)}</summary>${body}</details>`;
+}
+
+// Tapping an open explanation inside a section header reads it, it doesn't fold the section.
+document.addEventListener("click", (e) => {
+  if (e.target.closest("summary .infobox")) e.preventDefault();
+});
+
+document.addEventListener("toggle", (e) => {
+  const key = e.target.dataset && e.target.dataset.sec;
+  if (key) lsSet("jh-sec-" + key, e.target.open ? "1" : "0");
+}, true);
+
+function jobsTab(d, track) {
+  const mine = (j) => j.track === track.key;
+  const cands = d.candidates.filter(mine);
+  // A decision taken elsewhere moves the job; one rejected during this visit stays put as a one-line card.
+  const settled = (j) => !pending(j) || justRejected.has(j.id);
+  const is = (j, ...s) => s.includes(j.status) && settled(j);
+  const pendingReject = (j) => pending(j)?.decision === "reject";
+  const pendingPrepare = (j) => pending(j)?.decision === "prepare";
+  const toApprove = cands.filter((j) => is(j, "prepared"));
+  const needsYou = cands.filter((j) => is(j, "needs_you"));
+  const ready = cands.filter((j) => is(j, "ready"));
+  const approved = cands.filter((j) => is(j, "approved", "submit_confirmed") || (pending(j) && !pendingReject(j) && !pendingPrepare(j)));
+  const submitted = cands.filter((j) => j.status === "submitted");
+  const rejected = d.rejected.filter(mine).concat(cands.filter((j) => pendingReject(j) && !justRejected.has(j.id)));
+  const queued = cands.filter((j) => (j.status === "queued" && settled(j)) || pendingPrepare(j));
+  const weak = (j) => j.screen && j.fit_score < track.bar;
+  const others = cands.filter((j) => is(j, "candidate") && !weak(j));
+  const weaker = cands.filter((j) => is(j, "candidate") && weak(j));
+  const stale = (d.stale || []).filter(mine);
+  const dropped = d.screened_out.filter(mine);
+  const sec = (label, items, empty, extraText = "", note = "") =>
+    section(`${track.key}-${label}`, label, ` · ${extraText}${items.length}`,
+      note + (items.length ? items.map(card).join("") : `<p class="empty">${empty}</p>`));
+  const quiet = track === d.tracks[0] ? d.feed_warnings || [] : [];
+  const near = (d.near_misses || []).filter(mine);
+  return (quiet.length ? `<div class="warnbar">No postings lately from ${esc(quiet.map((w) => w.employer).join(", "))}. The feed may have changed; ask Claude to check.</div>` : "") +
+    (track.about ? `<p class="sub" style="margin-top:12px">${esc(track.about)}</p>` : "") +
+    (needsYou.length ? sec("Needs you", needsYou, "") : "") +
+    (ready.length ? sec("Ready to submit", ready, "") : "") +
+    sec("To approve", toApprove, "Nothing waiting for you.") +
+    (approved.length ? sec("Approved", approved, "") : "") +
+    (submitted.length ? sec("Submitted", submitted, "", "last 30 days · ") : "") +
+    sec("To prepare", queued, "Nothing queued.") +
+    sec("Other candidates", others, "None.") +
+    (weaker.length ? sec("Weaker matches", weaker, "") : "") +
+    (stale.length ? section(`${track.key}-stale`, "Closed or expired", ` · last 14 days · ${stale.length}`, stale.map((j) =>
+      `<article class="card rejected-line"><a href="${href(j.url)}" target="_blank" rel="noopener noreferrer"><b>${esc(j.title)}</b></a> <span class="emp-inline">· ${esc(j.employer)} — ${j.status === "closed" ? "closed by employer" : "posting too old"}</span></article>`).join("")) : "") +
+    (near.length ? section(`${track.key}-near`, "Near misses", ` · ${near.length}`, near.map((j) =>
+      `<article class="card rejected-line"><a href="${href(j.url)}" target="_blank" rel="noopener noreferrer"><b>${esc(j.title)}</b></a> <span class="emp-inline">· ${esc(j.employer)} · ${esc(j.where)} — ${esc(j.reason)}</span>
+        ${decisions[j.id]?.decision === "restore" ? `<span class="ok">Coming back: the resume is built overnight</span>` : `<button type="button" data-act="restore" data-id="${j.id}">Bring back</button>`}</article>`).join("")) : "") +
+    sec("Dropped by the Screener", dropped, "None.", "last 14 days · ", dropped.length ? `<p class="sub">Check these for misreads.</p>` : "") +
+    (rejected.length ? sec("Rejected by you", rejected, "", "last 14 days · ") : "");
+}
+
+function render(d) {
+  const count = (s) => (d.stats.by_status.find((r) => r.status === s) || {}).n || 0;
+  const total = d.stats.by_status.reduce((a, r) => a + r.n, 0);
+  const toApprove = d.candidates.filter((j) => j.status === "prepared" && !pending(j)).length;
+  $("updated").textContent = "Updated " + new Date(d.generated).toLocaleString();
+  $("tiles").innerHTML = [
+    [total, "postings seen"], [["candidate", "queued", "prepared", "approved", "ready", "submit_confirmed", "needs_you", "submitted", "rejected", "screened_out"].reduce((a, s) => a + count(s), 0), "passed hard filters"],
+    [["candidate", "queued", "prepared", "approved", "ready", "submit_confirmed", "needs_you", "submitted"].reduce((a, s) => a + count(s), 0), "after screening"], [toApprove, "to approve"],
+  ].map(([n, t]) => `<div class="tile"><b>${n}</b><span>${term(t)}</span></div>`).join("");
+
+  d.tracks.forEach((t, i) => { $("tab-track" + i).innerHTML = jobsTab(d, t); });
+
+  $("tab-history").innerHTML = historyTab(d.history);
+  $("tab-stats").innerHTML =
+    section("stats-reasons", "Why postings were filtered out", "", bars(d.stats.by_reason.slice(0, 15), "reason", "n", reasonInfo)) +
+    section("stats-cands", "Candidates by employer", "", bars(d.stats.by_employer.filter((r) => r.candidates), "employer", "candidates")) +
+    section("stats-seen", "Postings seen by employer", "", bars(d.stats.by_employer, "employer", "seen"));
+
+  usageModel = null;
+  $("tab-usage").innerHTML = renderUsage(d.usage || []);
+  if (usageModel) wireEstimator(usageModel);
+
+  $("tab-watchlist").innerHTML = h2("Watchlist", ` · ${d.watchlist.length} employers`) + `
+    <p class="sub">To cross a name out, add it to crossed_out_employers in private/profile.yaml.</p>
+    <div class="bars">${d.watchlist.map((w, i) => `<div class="wl"><span><span class="n">${i + 1}.</span>${esc(w.name)}</span>
+      <span class="chip${w.kind === "pending" ? " warn" : " good"}">${esc(w.kind)}</span><small>${esc(w.note)}</small></div>`).join("")}</div>`;
+}
+
+// One tab per track, then the fixed ones.
+function buildTabs(d) {
+  const tabs = [...d.tracks.map((t, i) => ["track" + i, t.name]), ["history", "History"], ["stats", "Stats"], ["usage", "Usage"], ["watchlist", "Watchlist"]];
+  $("tabs").innerHTML = tabs.map(([k, name], i) => `<button role="tab" data-tab="${k}" aria-selected="${!i}">${esc(name)}</button>`).join("");
+  $("panels").innerHTML = tabs.map(([k], i) => `<div id="tab-${k}"${i ? ' class="hidden"' : ""}></div>`).join("");
+  document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => {
+    document.querySelectorAll("[data-tab]").forEach((x) => {
+      x.setAttribute("aria-selected", x === b);
+      $("tab-" + x.dataset.tab).classList.toggle("hidden", x !== b);
+    });
+  }));
+}
+
+load().catch((e) => { $("err").textContent = e.message; });
+</script>
+</body>
+</html>

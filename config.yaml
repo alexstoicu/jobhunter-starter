@@ -1,0 +1,31 @@
+# How the pipeline runs. Nothing personal goes here: that lives in private/ (git-ignored).
+scout:
+  max_age_days: 30         # older postings are skipped, and prepared ones expire
+  repost_window_days: 60   # the same employer + title + place within this window counts as a repost
+  # Drive times come from OSRM without traffic; within this many minutes of your limit is flagged "borderline".
+  borderline_minutes: 5
+
+screener:
+  model: sonnet
+  batch_size: 4            # jobs per Claude call; each call has ~1.5k tokens of fixed overhead
+  max_jobs_per_run: 24     # safety cap on Claude usage per night
+  # Ranking = fit score + the lane's bonus (private/tracks.yaml) + these adjustments.
+  other_lane_bonus: -10    # a job that fits none of your lanes
+  fresh_bonus: 5           # posted within 3 days
+  near_bonus: 3            # remote or within 15 minutes
+
+tailor:
+  model: opus              # a few resumes a day, where quality pays off most; "sonnet" uses less of your plan
+  effort: medium
+  verify_model: sonnet     # a different model than the writer, so it catches the writer's mistakes
+  max_bullets_per_role: 6
+  max_pages: 2             # the weakest bullets of the oldest roles go first
+  ai_screen_target: 80     # below this in the mock AI screen, the resume is revised once
+
+submitter:
+  # false: the form is filled up to its last page, then waits for your "Submit" tap on the dashboard.
+  # true: an approved application is sent as soon as every answer came from your answer bank.
+  # Keep it false until you have checked several filled forms.
+  auto_submit: false
+  cap_per_day: 5
+  headed: true             # show the browser while it fills forms

@@ -1,0 +1,52 @@
+example: true   # delete this line once every answer below is yours
+
+# Answer bank: the only source for answers on application forms. Every answer must be true. A required question not covered here
+# stops the form and shows up on the dashboard; what you answer there is added under "learned".
+# Delete anything you'd rather be asked about each time.
+contact:                             # the parts under these names are filled in directly
+  first_name: {answer: Jordan}
+  last_name: {answer: Sample}
+  preferred_name: {answer: Jordan}
+  email: {answer: jordan@example.com}   # also the sign-in for accounts created on employers' sites
+  phone: {answer: "555-555-0100"}
+  phone_type: {answer: Mobile}
+  address_line_1: {answer: 100 Example Street}
+  city: {answer: Columbus}
+  state: {answer: Ohio}
+  postal_code: {answer: "43215"}
+  country: {answer: United States of America}
+
+work_authorization:
+  authorized_us_any_employer: {answer: "Yes"}
+  requires_sponsorship_now: {answer: "No"}
+  requires_sponsorship_future: {answer: "No"}
+
+education:
+  highest_degree: {answer: Bachelor's degree}
+
+# "Have you worked here before?" is answered No for every company not listed here.
+prior_employment:
+  - {company: Example Analytics, answer: "Yes, current employer"}
+  - {company: Sample Retail Co., answer: "Yes, 2018 to 2020"}
+
+availability:
+  notice_period: {answer: Two weeks}
+  willing_to_relocate: {answer: "No"}
+  willing_to_travel: {answer: "Yes, up to 10%"}
+  shift_or_weekend_work: {answer: "No"}
+
+screening:
+  background_check_ok: {answer: "Yes"}
+
+how_did_you_hear:
+  answer: Company website
+
+# Voluntary questions. "I don't wish to answer" is always a valid answer.
+demographics:
+  gender: {answer: I don't wish to answer}
+  race_ethnicity: {answer: I don't wish to answer}
+  veteran_status: {answer: I don't wish to answer}
+  disability_status: {answer: I don't wish to answer}
+
+# Answers you give on the dashboard are added here. Keep this section last.
+learned: []

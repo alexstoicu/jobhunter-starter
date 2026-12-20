@@ -1,0 +1,24 @@
+example: true   # delete this line once the list is yours
+
+# Employers whose own public job feeds are read every night. Open an employer's careers page, click a job
+# and look at the address to see which system it uses:
+#
+#   kind             address looks like                                    feed
+#   workday          https://HOST/SITE/job/...  (HOST ends in              "HOST|TENANT|SITE"; TENANT is the first
+#                    myworkdayjobs.com; skip a language part like en-US)   part of HOST
+#   greenhouse       job-boards.greenhouse.io/SLUG or boards.greenhouse... SLUG
+#   lever            jobs.lever.co/SLUG                                    SLUG
+#   ashby            jobs.ashbyhq.com/SLUG                                 SLUG
+#   smartrecruiters  jobs.smartrecruiters.com/SLUG                         SLUG
+#   successfactors   the careers host itself, e.g. careers.company.com     HOST
+#   ukg              recruiting.ultipro.com/CODE/JobBoard/BOARD            "CODE|BOARD"
+#   phenom           careers.company.com (Phenom sites)                    "HOST|REFNUM" (refNum is in the page source)
+#   pending          anything else: listed, but not read
+#
+# Claude Code can find these for you: "add <company> to my watchlist".
+# Test one with: .venv\Scripts\python -m jobhunter.scout --only "GitLab"
+employers:
+  - {name: GitLab, kind: greenhouse, feed: gitlab, note: remote}
+  - {name: Duolingo, kind: greenhouse, feed: duolingo}
+  - {name: Notion, kind: ashby, feed: notion}
+  - {name: NVIDIA, kind: workday, feed: "nvidia.wd5.myworkdayjobs.com|nvidia|NVIDIAExternalCareerSite"}

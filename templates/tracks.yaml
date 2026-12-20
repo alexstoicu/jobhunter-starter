@@ -1,0 +1,80 @@
+example: true   # delete this line once everything below is yours
+
+# What you are looking for. A track is one kind of job search, with its own title rules, lanes and tab on
+# the dashboard. The order matters: a title goes to the first track that accepts it. One track is enough;
+# delete the second one if you don't need it.
+#
+# Word matching: whole words, any case. A word ending in * also matches longer ones (analy* = analyst, analytics).
+tracks:
+  main:
+    name: Data jobs
+    about: Analyst and reporting roles.
+    prepare_per_day: 2        # resumes prepared automatically per night
+    min_fit: 60               # ...only for jobs with at least this fit score (0-100)
+    list_min_fit: 0           # jobs scoring below this don't get on the list at all
+    keep_nearby: true         # a nearby job with a fitting title is screened even if no lane keyword matches
+
+    # Typed into the employers' own job search (where their site has one).
+    search_terms: [data analyst, business intelligence, reporting, analytics]
+    # A title needs one of these...
+    title_include: ["data analyst", "business analyst", "reporting analyst", "business intelligence", "BI analyst", "analytics"]
+    # ...and none of these.
+    title_exclude: [director, "vice president", VP, head, chief, intern, internship, sales, "software engineer", "data engineer",
+                    "machine learning", nurse, clinical]
+    # Extra words worth a second look when a job was filtered out ("Near misses" on the dashboard).
+    near_miss_words: [analyst, insights]
+
+    # Lanes: the kinds of work within the track. Keywords are looked for in the full posting. The bonus moves
+    # a lane up or down in the ranking.
+    lanes:
+      bi:
+        name: Dashboards and BI
+        keywords: [Tableau, "Power BI", Looker, dashboard*]
+        bonus: 8
+      analysis:
+        name: Analysis
+        keywords: [SQL, Excel, "data analysis", statistic*]
+        bonus: 5
+
+    # Plain instructions for the AI Screener. Your salary floor and area are added automatically.
+    wants: |
+      - Analyst work close to business teams: dashboards, recurring reports, ad-hoc questions.
+      - Level: mid to senior individual contributor.
+      - No shift, night or weekend work. Travel up to 10%.
+    drop_when: |
+      - it is mainly software engineering, data engineering or machine learning;
+      - it requires shift, night or weekend work, or more than 10% travel;
+      - it is an internship, or director level or above;
+    # Optional, plain instructions for the resume writer.
+    resume_guidance: |
+      - Lead with reporting work and the tools the posting names.
+
+    # Optional: occupations for the wage table, SOC code without the dash (bls.gov/oes).
+    bls_occupations:
+      "152051": Data scientists
+      "131111": Management analysts
+
+  projects:
+    name: Project coordination
+    about: Roles that use the organizing side of the same experience.
+    prepare_per_day: 1
+    min_fit: 65
+    list_min_fit: 50
+    search_terms: [project coordinator, project manager]
+    title_include: ["project coordinat*", "project manag*", "program coordinat*"]
+    title_exclude: [director, "vice president", VP, head, intern, internship, construction, engineer*, clinical, sales]
+    lanes:
+      pm:
+        name: Project management
+        keywords: ["project plan*", stakeholder*, agile, schedul*]
+        bonus: 5
+    wants: |
+      - Coordinating projects for office or data teams. Level: mid.
+      - No shift, night or weekend work.
+    drop_when: |
+      - it is construction, clinical or engineering project work;
+      - it requires a PMP certification;
+    resume_guidance: |
+      - Lead with coordination, deadlines and working with several teams.
+    bls_occupations:
+      "131082": Project management specialists
