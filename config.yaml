@@ -1,4 +1,35 @@
 # How the pipeline runs. Nothing personal goes here: that lives in private/ (git-ignored).
+
+# The AI that scores jobs, writes resumes and answers forms. Try your choice with: python -m jobhunter.ai
+ai:
+  # auto     Claude Code or Codex, whichever is installed (Claude Code when both are)
+  # claude   Claude Code (Anthropic), signed in
+  # codex    Codex CLI (OpenAI), signed in
+  # api      any service with an OpenAI-style address: OpenAI, OpenRouter, Ollama or LM Studio on this PC, ...
+  # command  any other AI program that reads a prompt and prints an answer
+  provider: auto
+
+  # The steps below ask for an "everyday" model (cheap, many calls) or the "best" one (resumes, a few a day).
+  # Empty = the program's own default. Names change often: use ones your account offers.
+  models:
+    claude: {everyday: sonnet, best: opus}
+    codex: {everyday: "", best: ""}
+    api: {everyday: "", best: ""}        # required for api
+    command: {everyday: "", best: ""}    # replaces {model} in the command
+
+  codex:
+    # Codex tools the pipeline doesn't need. If your version reports one as unknown, remove it here.
+    turn_off: [shell_tool, unified_exec, apps, plugins, hooks, browser_use, computer_use, image_generation, multi_agent, goals]
+    extra_args: []
+
+  api:
+    base_url: ""                         # https://api.openai.com/v1, https://openrouter.ai/api/v1, http://localhost:11434/v1 (Ollama)
+    key_variable: OPENAI_API_KEY         # environment variable with the key; never put the key itself in this file
+    extra_body: {}                       # extra request settings, e.g. {temperature: 0}
+
+  command:
+    run: []                              # e.g. [llm, -m, "{model}"]
+
 scout:
   max_age_days: 30         # older postings are skipped, and prepared ones expire
   repost_window_days: 60   # the same employer + title + place within this window counts as a repost
@@ -6,18 +37,18 @@ scout:
   borderline_minutes: 5
 
 screener:
-  model: sonnet
-  batch_size: 4            # jobs per Claude call; each call has ~1.5k tokens of fixed overhead
-  max_jobs_per_run: 24     # safety cap on Claude usage per night
+  model: everyday
+  batch_size: 4            # jobs per AI call; each call has ~1.5k tokens of fixed overhead
+  max_jobs_per_run: 24     # safety cap on AI usage per night
   # Ranking = fit score + the lane's bonus (private/tracks.yaml) + these adjustments.
   other_lane_bonus: -10    # a job that fits none of your lanes
   fresh_bonus: 5           # posted within 3 days
   near_bonus: 3            # remote or within 15 minutes
 
 tailor:
-  model: opus              # a few resumes a day, where quality pays off most; "sonnet" uses less of your plan
-  effort: medium
-  verify_model: sonnet     # a different model than the writer, so it catches the writer's mistakes
+  model: best              # a few resumes a day, where quality pays off most; "everyday" uses less of your plan
+  effort: medium           # for claude and codex
+  verify_model: everyday   # best as a different model than the writer, so it catches the writer's mistakes
   max_bullets_per_role: 6
   max_pages: 2             # the weakest bullets of the oldest roles go first
   ai_screen_target: 80     # below this in the mock AI screen, the resume is revised once

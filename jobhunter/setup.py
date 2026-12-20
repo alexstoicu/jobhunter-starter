@@ -8,7 +8,6 @@ Existing files in private/ are never overwritten.
 import argparse
 import shutil
 import sys
-from pathlib import Path
 
 import yaml
 
@@ -44,7 +43,6 @@ def unfinished():
 
 def programs():
     """(name, found, what it is for) for everything outside Python."""
-    claude = shutil.which("claude") or (Path.home() / ".local" / "bin" / "claude.exe").exists()
     word = False
     if sys.platform == "win32":
         import winreg
@@ -54,7 +52,6 @@ def programs():
         except OSError:
             pass
     return [("Windows", sys.platform == "win32", "scheduled runs, alerts and the password store"),
-            ("Claude Code", bool(claude), "screening and resumes (install it, then run `claude` once to sign in)"),
             ("Microsoft Word", word, "turning resumes into PDF")]
 
 
@@ -71,6 +68,14 @@ def main(argv=None):
                 print(f"created private/{name}")
 
     missing = [f"{name} not found: needed for {use}" for name, found, use in programs() if not found]
+    from jobhunter import ai
+    try:
+        name = ai.provider(ai.settings())
+        print(f"AI: {name} (choose another in config.yaml, section ai; try it with: python -m jobhunter.ai)")
+        if name in ("claude", "codex") and not ai.find(name):
+            missing.append(f"{name} is chosen in config.yaml but not installed")
+    except ai.AIError as e:
+        missing.append(str(e))
     problems = unfinished()
     if not problems:
         from jobhunter import claims

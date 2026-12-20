@@ -1,6 +1,10 @@
 # jobhunter-starter
 
-A job search assistant that runs on your own Windows PC. Every night it reads the job feeds of the employers you choose, drops what doesn't fit, scores the rest with Claude, and writes a tailored resume for the best ones. You review everything on a local dashboard. Nothing is sent without your approval.
+A job search assistant that runs on your own Windows PC. Every night it reads the job feeds of the employers you choose, drops what doesn't fit, scores the rest with the AI of your choice, and writes a tailored resume for the best ones. You review everything on a local dashboard. Nothing is sent without your approval.
+
+It works with **Codex, Claude Code, or any other AI** (see [Choose your AI](#choose-your-ai)).
+
+**New here?** Read [what this is, and what it isn't](docs/OVERVIEW.md). Or open this folder in your AI assistant and ask: *"What does this do?"*
 
 Two rules are built in:
 
@@ -10,7 +14,7 @@ Two rules are built in:
 ## What you need
 
 - Windows 10 or 11, Python 3.11 or newer, Git
-- [Claude Code](https://claude.com/claude-code), signed in with a paid Claude plan. The nightly run uses part of that plan's limits.
+- An AI: [Codex](https://developers.openai.com/codex), [Claude Code](https://claude.com/claude-code), an API key, or a local model. The nightly run uses part of your plan or credit.
 - Microsoft Word, for the PDF resumes
 - A US job search: locations, commute and wage data are US-only
 
@@ -35,15 +39,45 @@ The last command creates five files in `private/`, filled with a made-up person:
 | `tracks.yaml` | The kinds of jobs you want, and what to skip |
 | `watchlist.yaml` | The employers to follow |
 
-**The easy way to fill them:** run `claude` in this folder and say *"Set me up"*. It asks you questions, reads your resume if you give it one, and writes the files with you. Check every line it writes: your applications are built from them.
+**The easy way to fill them:** open your AI assistant in this folder (`codex`, `claude` or another) and say *"Set me up"*. It asks you questions, reads your resume if you give it one, and writes the files with you. Check every line it writes: your applications are built from them.
 
 Then run `.venv\Scripts\python -m jobhunter.setup` again. It lists anything still missing, and nothing else runs until the example person is gone.
+
+## Choose your AI
+
+Everything that needs an AI goes through one setting, `provider`, in the `ai` section of `config.yaml`:
+
+| `provider` | Use it for | What to set |
+| --- | --- | --- |
+| `auto` (default) | Claude Code or Codex, whichever is installed | Nothing. If you have both, it picks Claude Code |
+| `codex` | Codex CLI with your ChatGPT plan or API key | Run `codex` once and sign in |
+| `claude` | Claude Code with your Claude plan | Run `claude` once and sign in |
+| `api` | Any service with an OpenAI-style API: OpenAI, OpenRouter, Ollama, LM Studio and others | `api.base_url`, two model names under `models.api`, and a key if the service needs one |
+| `command` | Any other AI program that reads a prompt and prints an answer | `command.run` |
+
+Then test it:
+
+```
+.venv\Scripts\python -m jobhunter.ai
+```
+
+**API keys never go in a file.** Put yours in the environment variable named by `key_variable`, or store it in Windows Credential Manager:
+
+```
+.venv\Scripts\python -m keyring set jobhunter-starter-ai api
+```
+
+**Local models** keep everything on your PC, but need to be good at following instructions and at JSON. For example, with Ollama: `provider: api`, `base_url: http://localhost:11434/v1`, and the name of a model you downloaded.
+
+Something else? Add one function to `jobhunter/ai.py`.
+
+This project was built and used with Claude Code. Every other choice uses the same prompts and checks, but has had far less use, so look closely at the first results.
 
 ## First run
 
 ```
 .venv\Scripts\python -m jobhunter.scout     # read the job feeds (the first time is the slowest)
-.venv\Scripts\python -m jobhunter.screen    # score the matches with Claude
+.venv\Scripts\python -m jobhunter.screen    # score the matches with your AI
 .venv\Scripts\python -m jobhunter.tailor    # write the first resumes
 .venv\Scripts\python -m jobhunter.publish   # build the dashboard data
 .venv\Scripts\python -m jobhunter.local     # open the dashboard
@@ -80,19 +114,26 @@ Workday employers each need their own account. The Submitter creates one with yo
 
 - `private/` (your details, resumes, browser profile) and `data/` (job database, logs, dashboard) are git-ignored. Never commit them, especially in a public fork.
 - The dashboard listens on this PC only (`127.0.0.1`).
-- Your work history and the job postings go to Claude for scoring and resumes, and your form answers go to Claude when a form is filled. Your address goes to OpenStreetMap's geocoder for commute times, and its coordinates to the OSRM route service.
+- Your work history and the job postings go to the AI you chose for scoring and resumes, and your form answers go to it when a form is filled. Check that provider's data policy. Your address goes to OpenStreetMap's geocoder for commute times, and its coordinates to the OSRM route service.
 
 ## Use it fairly
 
 Some job sites restrict automated use in their terms: check them, and keep the volume low. The limits in `config.yaml` are there for that reason. You are responsible for every application sent in your name.
+
+## Make it your own
+
+Change anything you like, or build something new from it. You don't need to ask. [The overview](docs/OVERVIEW.md#make-it-your-own) lists good places to start, and your AI assistant can do much of the work.
 
 ## Layout
 
 | Path | What |
 | --- | --- |
 | `jobhunter/` | The pipeline: one module per step, run in order by `nightly.py` |
+| `jobhunter/ai.py` | The one place that talks to an AI |
+| `AGENTS.md` | Instructions for AI assistants (`CLAUDE.md` points to it) |
+| `docs/OVERVIEW.md` | What this is, what it isn't, limits and lessons |
 | `docs/index.html` | The dashboard page |
-| `config.yaml` | Models, caps and the submit setting |
+| `config.yaml` | Your AI, caps and the submit setting |
 | `templates/` | The example files `setup` copies |
 | `scripts/install.ps1` | Scheduled tasks and desktop icon |
 | `tests/` | `.venv\Scripts\python -W ignore -m unittest discover tests` |

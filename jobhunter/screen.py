@@ -1,4 +1,4 @@
-"""Screener: one Claude call per batch of candidates -> fit score, job card fields, salary estimate.
+"""Screener: one AI call per batch of candidates -> fit score, job card fields, salary estimate.
 
 Then ranks screened jobs and queues the day's top N for preparation (Tailor).
 
@@ -16,7 +16,7 @@ from datetime import date
 
 import yaml
 
-from jobhunter import PRIVATE, claude, db, filters, wages
+from jobhunter import PRIVATE, ai, db, filters, wages
 from jobhunter.scout import load_settings
 
 SCHEMA = {
@@ -245,7 +245,7 @@ def main(argv=None):
         system = systems[track]
         prompt = "Screen these jobs. Return one entry per job, with the same id.\n\n" + "\n\n".join(job_prompt(conn, j) for j in batch)
         try:
-            result = claude.run(conn, "screen", system, prompt, schema_for(tracks[track]), model=s["model"], jobs=len(batch))
+            result = ai.run(conn, "screen", system, prompt, schema_for(tracks[track]), model=s["model"], jobs=len(batch))
         except Exception as e:
             failed += len(batch)
             print(f"batch failed: {e}", file=sys.stderr)

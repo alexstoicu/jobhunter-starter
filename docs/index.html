@@ -192,12 +192,12 @@ function explain(d) {
     "Why postings were filtered out": "The free code filters that ran before any AI step, with how many postings each one removed. Tap a reason for what it means.",
     "Candidates by employer": "How many jobs from each employer are currently candidates or queued.",
     "Postings seen by employer": "How many postings the Scout read from each employer's feed. Big employers post worldwide; most of their postings fail the location filter.",
-    "tokens per screened job": "Average Claude tokens (input + output) used to screen one job. Several jobs share one call, so the fixed part of the prompt is split between them.",
-    "tokens per prepared application": "Average Claude tokens to tailor and verify one application's resume.",
-    "API-equivalent, 30 days": "What these calls would have cost on Anthropic's pay-per-use API, as reported by Claude Code. On a subscription you don't pay this; it shows how much of the plan's usage the pipeline consumes.",
-    "Claude calls, 30 days": "Number of headless Claude runs in the last 30 days. Failed calls are retried on the next run.",
-    "Tokens per day": "Claude tokens used each day, split by pipeline step. A token is roughly three-quarters of a word.",
-    "Estimator": "Projects daily Claude usage for a given number of prepared applications per day, from the averages measured so far.",
+    "tokens per screened job": "Average AI tokens (input + output) used to screen one job. Several jobs share one call, so the fixed part of the prompt is split between them.",
+    "tokens per prepared application": "Average AI tokens to tailor and verify one application's resume.",
+    "reported cost, 30 days": "The cost your AI provider reports for these calls, when it reports one. With Claude Code on a subscription you don't pay this: it is what the same calls would cost on the pay-per-use API.",
+    "AI calls, 30 days": "Number of AI calls in the last 30 days. Failed calls are retried on the next run.",
+    "Tokens per day": "AI tokens used each day, split by pipeline step. A token is roughly three-quarters of a word.",
+    "Estimator": "Projects daily AI usage for a given number of prepared applications per day, from the averages measured so far.",
     "Watchlist": "Employers whose own job feeds the Scout reads every night (private/watchlist.yaml). 'pending' means their careers site runs on a platform the Scout can't read yet.",
   };
   REASONS = [  // matched by prefix
@@ -486,7 +486,7 @@ function historyTab(h) {
 }
 
 function renderUsage(usage) {
-  if (!usage.length) return `<p class="empty">No Claude calls logged yet. Usage appears after the first screening run.</p>`;
+  if (!usage.length) return `<p class="empty">No AI calls logged yet. Usage appears after the first screening run.</p>`;
   const days = {};
   for (const r of usage) (days[r.day] ??= {})[r.step] = r;
   const dayList = Object.keys(days).sort();
@@ -502,15 +502,15 @@ function renderUsage(usage) {
     const sum = STEPS.reduce((a, [k]) => a + ((days[d][k] || {}).tokens || 0), 0);
     const cost = STEPS.reduce((a, [k]) => a + ((days[d][k] || {}).cost_usd || 0), 0);
     const segs = STEPS.map(([k, , c]) => `<span style="width:${100 * ((days[d][k] || {}).tokens || 0) / maxDay}%;background:var(${c})"></span>`).join("");
-    return `<div class="bar"><span>${d}</span><em>${num(sum)} tok · $${cost.toFixed(2)}</em><div class="stack">${segs}</div></div>`;
+    return `<div class="bar"><span>${d}</span><em>${num(sum)} tok${cost ? ` · $${cost.toFixed(2)}` : ""}</em><div class="stack">${segs}</div></div>`;
   }).join("");
 
   const tile = (value, label, extra = "") => `<div class="tile"><b>${value}</b><span>${term(label, INFO[label], extra)}</span></div>`;
   return `<div class="tiles">
       ${tile(num(perJob("screen")), "tokens per screened job")}
       ${tile(prepPerApp ? num(prepPerApp) : "—", "tokens per prepared application")}
-      ${tile("$" + total(null, "cost_usd").toFixed(2), "API-equivalent, 30 days")}
-      ${tile(total(null, "calls"), "Claude calls, 30 days", total(null, "failed") ? ` · ${total(null, "failed")} failed` : "")}
+      ${tile(total(null, "cost_usd") ? "$" + total(null, "cost_usd").toFixed(2) : "—", "reported cost, 30 days")}
+      ${tile(total(null, "calls"), "AI calls, 30 days", total(null, "failed") ? ` · ${total(null, "failed")} failed` : "")}
     </div>
     ${h2("Tokens per day")}
     <div class="legend">${STEPS.map(([, n, c]) => `<span style="--c:var(${c})">${n}</span>`).join("")}</div>
@@ -521,7 +521,7 @@ function renderUsage(usage) {
       <input id="n" type="range" min="1" max="10" value="3">
       <div class="out" id="estout"></div>
       <p class="sub" style="margin:6px 0 0">Daily screening (${num(screenPerDay)} tokens/day so far) plus tailoring and verifying for each application${prepPerApp ? "" : " (measured after the first resume)"}.
-      The API-equivalent dollar figure is what the same calls would cost on the API; on a subscription they count against the plan's usage limits instead.</p>
+      On a subscription these tokens count against your plan's limits.</p>
     </div>`;
 }
 
@@ -530,7 +530,7 @@ function wireEstimator(u) {
   const upd = () => {
     const tokens = u.screenPerDay + n.value * u.prepPerApp;
     $("nval").textContent = n.value;
-    $("estout").textContent = `≈ ${num(tokens)} tokens/day · ≈ $${(tokens * u.costPerTok).toFixed(2)}/day API-equivalent`;
+    $("estout").textContent = `≈ ${num(tokens)} tokens/day${u.costPerTok ? ` · ≈ $${(tokens * u.costPerTok).toFixed(2)}/day` : ""}`;
   };
   n.addEventListener("input", upd); upd();
 }
@@ -578,7 +578,7 @@ function jobsTab(d, track) {
       note + (items.length ? items.map(card).join("") : `<p class="empty">${empty}</p>`));
   const quiet = track === d.tracks[0] ? d.feed_warnings || [] : [];
   const near = (d.near_misses || []).filter(mine);
-  return (quiet.length ? `<div class="warnbar">No postings lately from ${esc(quiet.map((w) => w.employer).join(", "))}. The feed may have changed; ask Claude to check.</div>` : "") +
+  return (quiet.length ? `<div class="warnbar">No postings lately from ${esc(quiet.map((w) => w.employer).join(", "))}. The feed may have changed; ask your AI assistant to check.</div>` : "") +
     (track.about ? `<p class="sub" style="margin-top:12px">${esc(track.about)}</p>` : "") +
     (needsYou.length ? sec("Needs you", needsYou, "") : "") +
     (ready.length ? sec("Ready to submit", ready, "") : "") +

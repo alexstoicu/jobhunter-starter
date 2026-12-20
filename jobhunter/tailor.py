@@ -1,12 +1,12 @@
 """Tailor + Verifier: build a resume for each queued job from the claim bank only.
 
-1. Tailor (Claude): selects, orders and rewords claims for the job; every line cites claim IDs.
+1. Tailor (AI): selects, orders and rewords claims for the job; every line cites claim IDs.
 2. Verifier, code: cited IDs exist and belong where they're used; every master role appears
    (full or brief) so no gaps are created; dates, employers and contact details come from
    the claim bank, never from the model.
-3. Verifier, Claude: each line is checked against the claims it cites; lines that add
+3. Verifier, AI: each line is checked against the claims it cites; lines that add
    anything are removed.
-   Claude then rewrites those lines within their sources, and they are checked once more.
+   The AI then rewrites those lines within their sources, and they are checked once more.
 4. Mock AI screen: a separate call plays the employer's screening software, checking the resume against
    the posting's requirements. Below the target score the resume is revised once, from the claim bank only.
 5. Render (at most max_pages): ATS-safe single-column .docx, plus .pdf through Word.
@@ -22,7 +22,7 @@ from datetime import date
 
 import yaml
 
-from jobhunter import PRIVATE, claude, db, filters
+from jobhunter import PRIVATE, ai, db, filters
 from jobhunter.scout import load_settings
 
 APPLICATIONS = PRIVATE / "applications"
@@ -32,7 +32,7 @@ LINE = {"type": "object", "required": ["text", "cites"], "properties": {
 
 PLAN_SCHEMA = {
     "type": "object",
-    "required": ["keywords", "summary", "skills", "roles", "recognition"],
+    "required": ["keywords", "summary", "skills", "roles", "recognition", "projects"],
     "properties": {
         "keywords": {"type": "array", "maxItems": 18, "items": {
             "type": "object", "required": ["term", "cites"], "properties": {
@@ -211,9 +211,9 @@ def code_check(plan, bank, max_bullets=6):
 
     def valid(line, prefixes):
         bad = [c for c in line["cites"] if c not in index or not c.startswith(prefixes)]
-        if bad:
-            problems.append(f"dropped line citing {bad}: {line['text'][:60]}")
-        return not bad and line["text"].strip()
+        if bad or not line["cites"]:
+            problems.append(f"dropped line citing {bad or 'nothing'}: {line['text'][:60]}")
+        return line["cites"] and not bad and line["text"].strip()
 
     plan["summary"] = [l for l in plan["summary"] if valid(l, ("sum.", "proj.", "sk.") + tuple(f"{r}." for r in roles))]
     plan["projects"] = [restore(l, index, problems) for l in plan.get("projects", []) if valid(l, ("proj.",))]
@@ -260,7 +260,7 @@ def find_overstated(conn, lines, index, model):
     payload = "\n\n".join(
         f"key={k}\nLINE: {l['text']}\nSOURCES:\n" + "\n".join(f"- {index[c]}" for c in l["cites"])
         for k, l in lines.items())
-    result = claude.run(conn, "verify", VERIFY_SYSTEM, payload, VERIFY_SCHEMA, model=model, jobs=1)
+    result = ai.run(conn, "verify", VERIFY_SYSTEM, payload, VERIFY_SCHEMA, model=model, jobs=1)
     verdicts = {x["key"]: x for x in result["lines"]}
     return {k: verdicts[k]["problem"] if k in verdicts else "not checked"
             for k in lines if k not in verdicts or not verdicts[k]["ok"]}
@@ -279,7 +279,7 @@ def ai_check(conn, plan, bank, model):
         payload = "\n\n".join(
             f"key={k}\nLINE: {lines[k]['text']}\nPROBLEM: {problem}\nSOURCES:\n"
             + "\n".join(f"- {index[c]}" for c in lines[k]["cites"]) for k, problem in bad.items())
-        fixes = claude.run(conn, "verify", REPAIR_SYSTEM, payload, REPAIR_SCHEMA, model=model, jobs=1)["lines"]
+        fixes = ai.run(conn, "verify", REPAIR_SYSTEM, payload, REPAIR_SCHEMA, model=model, jobs=1)["lines"]
         fixed = {f["key"]: f["text"].strip() for f in fixes if f["key"] in bad and f["text"].strip()}
         for key, text in fixed.items():
             lines[key]["text"] = text
@@ -317,7 +317,7 @@ def job_requirements(conn, job, model):
     """The posting's requirements as a fixed checklist, so versions of a resume are scored on the same thing."""
     sections = filters.extract_sections(job["description"], limit=4000)
     prompt = f"{job['title']} at {job['employer']}\n{sections['duties'] or ''}\n{sections['requirements'] or ''}"
-    return claude.run(conn, "verify", REQUIREMENTS_SYSTEM, prompt, REQUIREMENTS_SCHEMA, model=model, jobs=1)["requirements"]
+    return ai.run(conn, "verify", REQUIREMENTS_SYSTEM, prompt, REQUIREMENTS_SCHEMA, model=model, jobs=1)["requirements"]
 
 
 def screen_score(requirements, shown):
@@ -332,7 +332,7 @@ def ai_screen(conn, requirements, plan, bank, model):
     """Read the resume the way an employer's AI screener would: the requirements and the resume only."""
     prompt = ("REQUIREMENTS\n" + "\n".join(f"{i}. {r['text']}" for i, r in enumerate(requirements, 1))
               + f"\n\nRESUME\n{plain_text(plan, bank)}")
-    results = claude.run(conn, "verify", AI_SCREEN_SYSTEM, prompt, AI_SCREEN_SCHEMA, model=model, jobs=1)["results"]
+    results = ai.run(conn, "verify", AI_SCREEN_SYSTEM, prompt, AI_SCREEN_SCHEMA, model=model, jobs=1)["results"]
     shown = {r["n"]: r["shown"] for r in results}
     return {"score": screen_score(requirements, shown),
             "missing": [r["text"] for i, r in enumerate(requirements, 1) if shown.get(i, "no") == "no"],
@@ -348,7 +348,7 @@ def write_plan(conn, job, bank, t, system, prompt):
         requirements = None
 
     def attempt(extra=""):
-        plan = claude.run(conn, "tailor", system + (REVISE_NOTE if extra else ""), prompt + extra, PLAN_SCHEMA,
+        plan = ai.run(conn, "tailor", system + (REVISE_NOTE if extra else ""), prompt + extra, PLAN_SCHEMA,
                           model=t["model"], jobs=1, effort=t.get("effort"))
         plan, code_problems = code_check(plan, bank, t["max_bullets_per_role"])
         dropped, repaired = ai_check(conn, plan, bank, t["verify_model"])
@@ -528,7 +528,7 @@ def slug(text):
 
 
 def prepare(conn, job, bank, config, make_pdf=True, rerender=False):
-    """Tailor, verify and render one job. rerender=True reuses the stored plan (no Claude calls)."""
+    """Tailor, verify and render one job. rerender=True reuses the stored plan (no AI calls)."""
     t = config["tailor"]
     if rerender:
         plan = json.loads(job["resume"])

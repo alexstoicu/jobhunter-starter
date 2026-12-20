@@ -15,7 +15,7 @@ example: true   # delete this line once the list is yours
 #   phenom           careers.company.com (Phenom sites)                    "HOST|REFNUM" (refNum is in the page source)
 #   pending          anything else: listed, but not read
 #
-# Claude Code can find these for you: "add <company> to my watchlist".
+# Your AI assistant can find these for you: "add <company> to my watchlist".
 # Test one with: .venv\Scripts\python -m jobhunter.scout --only "GitLab"
 employers:
   - {name: GitLab, kind: greenhouse, feed: gitlab, note: remote}

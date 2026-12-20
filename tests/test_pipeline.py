@@ -1,4 +1,4 @@
-"""Checks on the pipeline's own logic, using the templates' made-up person; no network and no Claude calls.
+"""Checks on the pipeline's own logic, using the templates' made-up person; no network and no AI calls.
 
 Run: .venv\\Scripts\\python -m unittest discover tests
 """
@@ -15,7 +15,7 @@ from unittest import mock
 
 import yaml
 
-from jobhunter import ROOT, audit, claims, db, filters, publish, scout, screen, setup, stale, tailor
+from jobhunter import ROOT, ai, audit, claims, db, filters, publish, scout, screen, setup, stale, tailor
 
 NOW = datetime.now(timezone.utc)
 iso = lambda days=0: (NOW - timedelta(days=days)).isoformat(timespec="seconds")
@@ -143,7 +143,7 @@ class Resume(unittest.TestCase):
 
     def check(self, *answers):
         plan = {"summary": [{"text": "Expert in SQL", "cites": ["sum.1"]}, {"text": "Builds reports", "cites": ["sum.1"]}], "skills": [], "roles": [], "projects": []}
-        with mock.patch.object(tailor.claude, "run", side_effect=[{"lines": a} for a in answers]):
+        with mock.patch.object(tailor.ai, "run", side_effect=[{"lines": a} for a in answers]):
             dropped, repaired = tailor.ai_check(None, plan, self.SMALL, "m")
         return [l["text"] for l in plan["summary"]], len(dropped), repaired
 
@@ -176,6 +176,61 @@ class Resume(unittest.TestCase):
         for wanted in ("Jordan Sample", "Career break", "Example State University", "Spanish"):
             self.assertIn(wanted, text)
         self.assertNotIn("Led a team", text)
+
+
+class AI(unittest.TestCase):
+    SCHEMA = {"type": "object", "required": ["lane", "score"], "properties": {
+        "lane": {"enum": ["bi", "other"]}, "score": {"type": "integer", "minimum": 0, "maximum": 100},
+        "tags": {"type": "array", "maxItems": 2, "items": {"type": "string"}}}}
+
+    def ask(self, *replies, **cfg):
+        """run() with a fake provider that gives these replies in turn. Returns (answer, usage rows as ok flags, prompts)."""
+        c, prompts = fresh_db(), []
+
+        def fake(cfg, system, prompt, schema, model, effort, timeout, usage):
+            prompts.append(prompt)
+            return ai.parse_json(replies[len(prompts) - 1])
+        with mock.patch.dict(ai.PROVIDERS, {"fake": fake}), mock.patch.object(ai, "settings", return_value={"provider": "fake", **cfg}):
+            answer = ai.run(c, "t", "s", "question", self.SCHEMA)
+        return answer, [r[0] for r in c.execute("SELECT ok FROM usage")], prompts
+
+    def test_reply_is_cleaned(self):
+        reply = '<think>{"lane": 1}</think>Sure:\n```json\n{"lane": "bi", "score": 130.0, "tags": ["a", "b", "c"], "extra": 1}\n```'
+        self.assertEqual(self.ask(reply)[0], {"lane": "bi", "score": 100, "tags": ["a", "b"]})
+
+    def test_wrong_shape_is_asked_again_once(self):
+        answer, log, prompts = self.ask('{"lane": "sales", "score": 5}', '{"lane": "bi", "score": 5}')
+        self.assertEqual((answer["lane"], log), ("bi", [0, 1]))
+        self.assertIn("rejected", prompts[1])
+        for bad in ("no idea", '{"lane": "bi"}'):
+            with self.assertRaises(ai.AIError):
+                self.ask(bad, bad)
+
+    def test_strict_schema(self):
+        for schema in (screen.schema_for(CONFIG["tracks"]["main"]), tailor.PLAN_SCHEMA, tailor.VERIFY_SCHEMA, self.SCHEMA):
+            def walk(s):
+                if isinstance(s, dict):
+                    if "properties" in s:
+                        self.assertEqual((s["required"], s["additionalProperties"]), (list(s["properties"]), False))
+                    if "enum" in s:
+                        self.assertIn("type", s)
+                    for v in s.values():
+                        walk(v)
+            walk(ai.strict(schema))
+
+    def test_provider_choice(self):
+        with mock.patch.object(ai, "find", side_effect=lambda n: n if n == "codex" else None):
+            self.assertEqual(ai.provider({"provider": "auto"}), "codex")
+        with mock.patch.object(ai, "find", return_value=None), self.assertRaises(ai.AIError):
+            ai.provider({"provider": "auto"})
+        with self.assertRaises(ai.AIError):
+            ai.provider({"provider": "nonsense"})
+
+    def test_key_is_not_sent_in_the_open(self):
+        cfg = {"api": {"base_url": "http://example.com/v1", "key_variable": "JH_TEST_KEY"}}
+        with mock.patch.dict("os.environ", {"JH_TEST_KEY": "k"}), mock.patch.object(ai, "_post") as post, self.assertRaises(ai.AIError):
+            ai._api(cfg, "s", "p", self.SCHEMA, "m", None, 5, {})
+        post.assert_not_called()
 
 
 class Setup(unittest.TestCase):

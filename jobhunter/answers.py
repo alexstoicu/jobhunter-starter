@@ -1,6 +1,6 @@
 """Answer application-form questions strictly from the answer bank.
 
-Claude maps each question (label, type, options) to an answer the bank supports, or null.
+The AI maps each question (label, type, options) to an answer the bank supports, or null.
 A null on a required question means the Submitter stops and the question goes to you.
 """
 import json
@@ -8,7 +8,7 @@ from datetime import date
 
 import yaml
 
-from jobhunter import PRIVATE, claude
+from jobhunter import PRIVATE, ai
 
 BANK_PATH = PRIVATE / "answer_bank.yaml"
 
@@ -53,7 +53,7 @@ def load_bank():
         return yaml.safe_load(f)
 
 
-def answer(conn, questions, job, desired_salary, model="sonnet"):
+def answer(conn, questions, job, desired_salary, model="everyday"):
     """questions: [{key, label, kind, options, required}] -> {key: (answer or None, source)}."""
     if not questions:
         return {}
@@ -63,7 +63,7 @@ def answer(conn, questions, job, desired_salary, model="sonnet"):
     system = (SYSTEM.replace("{bank}", yaml.safe_dump(bank, sort_keys=False, allow_unicode=True))
               .replace("{job}", job_ctx).replace("{today}", date.today().isoformat()))
     prompt = "QUESTIONS\n" + json.dumps(questions, indent=1, ensure_ascii=False)
-    result = claude.run(conn, "prefill", system, prompt, SCHEMA, model=model, jobs=1)
+    result = ai.run(conn, "prefill", system, prompt, SCHEMA, model=model, jobs=1)
     return {a["key"]: (a["answer"], a["source"]) for a in result["answers"]}
 
 
