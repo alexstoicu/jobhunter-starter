@@ -94,6 +94,7 @@ MIGRATIONS = [
     ("jobs", "submitted_at", "TEXT"),
     ("jobs", "track", "TEXT"),              # key of the track in private/tracks.yaml
     ("jobs", "picked_by", "TEXT"),            # auto (daily ranking) / me (Prepare button on the dashboard)
+    ("jobs", "prefilter", "REAL"),            # keyword pre-pass score, 0-1 (prefilter.py)
 ]
 
 

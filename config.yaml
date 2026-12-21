@@ -35,6 +35,24 @@ scout:
   repost_window_days: 60   # the same employer + title + place within this window counts as a repost
   # Drive times come from OSRM without traffic; within this many minutes of your limit is flagged "borderline".
   borderline_minutes: 5
+  # Titles dropped in every track before any AI call. Sales-side roles made up most of what the AI screener
+  # dropped in the author's own runs. Delete words here if you do want such roles.
+  title_exclude_always: ["account executive", "sales representative", "sales engineer*", "solutions engineer*",
+                         "solution engineer*", "customer success", "pre-sales", presales, "business development",
+                         "partner manager", partnerships, "channel partner", revenue, "deal desk", renewal*]
+
+inbox:
+  # inbox.py reads job email to record replies, open confirm-your-email links and read security codes. Read-only:
+  # it never sends, replies or deletes. Set up once with: .venv\Scripts\python -m jobhunter.inbox setup
+  imap_host: imap.gmail.com   # Outlook.com: outlook.office365.com · Yahoo: imap.mail.yahoo.com
+  # The sign-in is contact.email from private/answer_bank.yaml.
+
+prefilter:
+  # Keyword check before the AI screener (prefilter.py): the share of a job's telling words found in your
+  # claim bank, 0-1. A never-screened job below its track's cutoff is set aside without an AI call (it shows
+  # under "Dropped", with Bring back). Off (0) by default: look at a few weeks of results on the Insights tab,
+  # then set a cutoff per track in private/tracks.yaml (prefilter_min) just under the jobs you kept.
+  enabled: true
 
 screener:
   model: everyday

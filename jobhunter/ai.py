@@ -67,12 +67,13 @@ def provider(cfg):
     return name
 
 
-def run(conn, step, system, prompt, schema, model="everyday", jobs=1, timeout=600, effort=None):
+def run(conn, step, system, prompt, schema, model="everyday", jobs=1, timeout=600, effort=None, research=False):
     """Send one prompt; return the answer, a dict matching `schema`.
 
     model is "everyday" or "best", translated by config.yaml (ai.models), or a model name of your provider.
+    research=True lets the AI search the web, where its program allows it (Claude Code; used only by the interview kit).
     """
-    cfg = settings()
+    cfg = {**settings(), "_research": research}
     name = provider(cfg)
     chosen = ((cfg.get("models") or {}).get(name) or {}).get(model, None if model in ("everyday", "best") else model)
     problem = None
@@ -174,8 +175,10 @@ def _claude(cfg, system, prompt, schema, model, effort, timeout, usage):
         raise AIError("Claude Code is not installed")
     instructions = _temp(".txt", system)
     try:
-        cmd = [exe, "-p", "--output-format", "json", "--tools", "", "--strict-mcp-config", "--no-session-persistence",
+        tools = "WebSearch,WebFetch" if cfg.get("_research") else ""
+        cmd = [exe, "-p", "--output-format", "json", "--tools", tools, "--strict-mcp-config", "--no-session-persistence",
                "--system-prompt-file", str(instructions), "--json-schema", json.dumps(schema)]
+        cmd += ["--allowedTools", tools] if tools else []
         cmd += (["--model", model] if model else []) + (["--effort", effort] if effort else [])
         done = _start(cmd, prompt, timeout, {"CLAUDE_CODE_ENTRYPOINT": "jobhunter"})
     finally:

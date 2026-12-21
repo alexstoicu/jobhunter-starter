@@ -16,7 +16,11 @@ It saves you the searching, sorting and rewriting. The decisions stay yours.
 | Screen | Reads each remaining job, scores the fit from 0 to 100, lists matches and gaps, estimates pay | Yes |
 | Tailor | Writes a resume from your facts only, checks every line against its source, makes a Word file and a PDF | Yes |
 | Dashboard | Shows it all to you: approve, reject, or bring back a job the rules dropped | No |
-| Submit | Fills in the employer's form for jobs you approved, then waits for your last OK | Yes, to match questions to your answers |
+| Submit | Fills in the employer's form for jobs you approved (Workday, Lever, Greenhouse, Ashby), then waits for your last OK | Yes, to match questions to your answers |
+| Inbox (optional) | Reads job email: replies, rejections, interview requests, confirm-your-email links, security codes | No |
+| Follow-up | Lists applications due a nudge, with drafts and contact search links. Never sends anything | No |
+| Extras (on request) | Cover letter, interview kit, debrief, offer helper | Yes |
+| Insights | What's working: results by fit, site and track; drop reasons; missing skills | No |
 
 ## What it is
 
@@ -32,11 +36,13 @@ It saves you the searching, sorting and rewriting. The decisions stay yours.
 - **Not a promise.** The fit score and the mock screening score are one AI's opinion. They don't predict an interview.
 - **Not hands-off.** Expect to spend time on setup, to check every resume, and to finish many applications yourself.
 - **Not an app with support.** There's no installer and no help desk. You, and your AI assistant, look after it.
+- **Not an online service.** The dashboard runs on your own PC. Putting it online is possible but left to you: see the README.
+- **Not a messenger.** It drafts follow-ups and LinkedIn notes; you decide whether to send them, yourself.
 
 ## Limits to know before you start
 
 - **Windows and US only.** It uses Windows tasks, Microsoft Word and Windows' password store. Locations, commute and pay data are for the US.
-- **Form filling is the weakest part.** It covers Workday and Lever. For Greenhouse, Ashby and every other site, you apply yourself with the prepared resume.
+- **Form filling is the weakest part.** It covers Workday, Lever, Greenhouse and Ashby. For every other site (iCIMS, SmartRecruiters, Taleo and more), you apply yourself with the prepared resume.
 - **It will stop and ask for you** when a site wants an email verified, when you already have an account there, when a CAPTCHA appears, and when a question isn't in your answers.
 - **It costs AI usage.** Screening and resumes run every night. How much that takes depends on your AI, your plan and the limits in `config.yaml`. Start small and watch the Usage tab.
 - **The PC must be on or asleep**, with you signed in, when the nightly run starts.
@@ -52,6 +58,10 @@ It saves you the searching, sorting and rewriting. The decisions stay yours.
 - **Strict filters hide good jobs.** One missing state name or an unusual title is enough. That's why there is a "Near misses" list. Check it.
 - **Old postings waste your time.** Closed and month-old jobs are taken off the list every night.
 - **Let it stop.** A form that stops and asks is better than one sent with a guess.
+- **Look at what the AI throws away.** Sales and customer-success roles were most of what the AI screener dropped in the author's runs, at a cost each time. A title rule now drops them for free (`scout.title_exclude_always` in `config.yaml`). The Insights tab shows your own drop reasons, so you can do the same.
+- **A clever filter can be worth little.** The keyword check before the AI saved only a few calls, because title rules had already done the work. It's off unless you turn it on per track.
+- **Test rules on real mail.** The first rejection-email rule missed "we will not move forward". Real examples found it in minutes.
+- **Check numbers with code.** A plain check that every number in a resume line appears in its source claim caught old resumes still saying "over 10 years" after the claim had changed.
 
 ## Make it your own
 

@@ -1,4 +1,5 @@
-"""Nightly run (Windows Task Scheduler, 01:00; submit-only at 03:30): decisions -> Scout -> stale jobs -> Screener -> Tailor -> publish.
+"""Nightly run (Windows Task Scheduler, 01:00; submit-only at 03:30): decisions -> inbox -> Scout -> stale jobs -> Screener
+-> Tailor -> extras (cover letters, interview kits on request) -> Submitter -> publish.
 
 Each step runs even if an earlier one failed, so the dashboard always gets refreshed.
 Log: data/logs/nightly-YYYY-MM-DD.log
@@ -15,10 +16,12 @@ from jobhunter import DATA
 
 STEPS = [
     ("decisions", "jobhunter.decisions", []),
+    ("inbox", "jobhunter.inbox", []),
     ("scout", "jobhunter.scout", []),
     ("stale", "jobhunter.stale", []),
     ("screen", "jobhunter.screen", []),
     ("tailor", "jobhunter.tailor", []),
+    ("extras", "jobhunter.extras", []),
     ("submit", "jobhunter.submit", []),
     ("audit", "jobhunter.audit", []),
     ("history", "jobhunter.history", []),
@@ -26,7 +29,7 @@ STEPS = [
     ("alert", "jobhunter.alert", []),
 ]
 # 03:30: act on your decisions (incl. jobs you picked to prepare) without scouting again.
-SUBMIT_STEPS = [s for s in STEPS if s[0] in ("decisions", "tailor", "submit", "publish")]
+SUBMIT_STEPS = [s for s in STEPS if s[0] in ("decisions", "inbox", "tailor", "extras", "submit", "publish")]
 
 
 def wait_for_network(minutes=10):

@@ -29,6 +29,8 @@ def title_verdict(title, rules):
 
 def track_verdict(title, config):
     """The first track that accepts a title: (track key | None, reason when None)."""
+    if _any(title, (config.get("scout") or {}).get("title_exclude_always") or []):
+        return None, "title: excluded in every track (scout.title_exclude_always)"
     reasons = []
     for key, rules in config["tracks"].items():
         ok, reason = title_verdict(title, rules)

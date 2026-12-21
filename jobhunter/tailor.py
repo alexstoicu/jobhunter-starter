@@ -191,6 +191,15 @@ def job_text(job, screen):
 TRUNCATION = 0.6  # a bullet shorter than this share of its sources is put back in full
 
 
+NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
+
+
+def new_numbers(text, sources):
+    """Numbers in `text` (counts, percentages, years, amounts) that none of the source claims contain."""
+    known = {m.replace(",", "") for src in sources for m in NUMBER.findall(src)}
+    return sorted({m.replace(",", "") for m in NUMBER.findall(text)} - known)
+
+
 def restore(bullet, index, problems):
     """Undo over-trimming: a bullet that drops most of its source falls back to the source text.
 
@@ -198,7 +207,11 @@ def restore(bullet, index, problems):
     bullets are restored: a merged bullet is meant to be shorter than its sources put together.
     """
     sources = [index[c] for c in bullet["cites"]]
-    if len(sources) == 1 and len(bullet["text"]) < TRUNCATION * len(sources[0]):
+    extra = new_numbers(bullet["text"], sources)
+    if extra:  # a number the claims don't contain: the claims' own wording is used instead
+        problems.append(f"number(s) {', '.join(extra)} not in the cited claims; used the claim text: {bullet['text'][:60]}")
+        bullet["text"] = " ".join(s.rstrip(".") + "." for s in sources)
+    elif len(sources) == 1 and len(bullet["text"]) < TRUNCATION * len(sources[0]):
         problems.append(f"restored full claim text for: {bullet['text'][:60]}")
         bullet["text"] = " ".join(s.rstrip(".") + "." for s in sources)
     return bullet
@@ -209,16 +222,20 @@ def code_check(plan, bank, max_bullets=6):
     index, roles = claims_index(bank)
     problems = []
 
-    def valid(line, prefixes):
+    def valid(line, prefixes, keep_numbers=True):
         bad = [c for c in line["cites"] if c not in index or not c.startswith(prefixes)]
         if bad or not line["cites"]:
             problems.append(f"dropped line citing {bad or 'nothing'}: {line['text'][:60]}")
-        return line["cites"] and not bad and line["text"].strip()
+            return False
+        if not keep_numbers and new_numbers(line["text"], [index[c] for c in line["cites"]]):
+            problems.append(f"dropped line with a number not in its claims: {line['text'][:60]}")
+            return False
+        return line["text"].strip()
 
-    plan["summary"] = [l for l in plan["summary"] if valid(l, ("sum.", "proj.", "sk.") + tuple(f"{r}." for r in roles))]
+    plan["summary"] = [l for l in plan["summary"] if valid(l, ("sum.", "proj.", "sk.") + tuple(f"{r}." for r in roles), False)]
     plan["projects"] = [restore(l, index, problems) for l in plan.get("projects", []) if valid(l, ("proj.",))]
     for group in plan["skills"]:
-        group["items"] = [l for l in group["items"] if valid(l, ("sk.",))]
+        group["items"] = [l for l in group["items"] if valid(l, ("sk.",), False)]
     plan["skills"] = [g for g in plan["skills"] if g["items"]]
 
     seen = {}

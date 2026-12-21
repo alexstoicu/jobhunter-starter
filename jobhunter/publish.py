@@ -6,7 +6,7 @@ import base64
 import json
 from pathlib import Path
 
-from jobhunter import DATA, audit, db, filters, history
+from jobhunter import DATA, audit, db, extras, filters, history, insights, outreach
 
 DATA_FILE = DATA / "dashboard.json"
 
@@ -30,7 +30,16 @@ def build_payload(conn):
         "OR (status = 'submitted' AND submitted_at >= date('now', '-30 day'))"))
     screened_out = rows(card_sql.format("status = 'screened_out' AND screened_at >= date('now', '-14 day')"))
     rejected = rows(card_sql.format("status = 'rejected' AND decided_at >= date('now', '-14 day')"))
+    extras.ensure_table(conn)
+    requested = {}
+    for r in conn.execute("SELECT job_id, kind, notes, requested, done, output, file, error FROM extras ORDER BY id"):
+        requested.setdefault(r["job_id"], {})[r["kind"]] = {  # the latest of each kind
+            "requested": r["requested"], "done": r["done"], "error": r["error"],
+            "output": json.loads(r["output"]) if r["output"] else None, "file": Path(r["file"]).name if r["file"] else None}
     for job in candidates + screened_out + rejected:
+        job["extras"] = requested.get(job["id"], {})
+        if job["status"] in ("prepared", "approved", "ready", "needs_you", "submit_confirmed", "submitted"):
+            job["contacts"] = outreach.contacts({**job, "screen": job["screen"]})
         job.update(filters.extract_sections(job.pop("description")))
         job["age_days"] = filters.age_days(job["posted"])
         job["screen"] = json.loads(job["screen"]) if job["screen"] else None
@@ -76,6 +85,9 @@ def build_payload(conn):
         "rejected": rejected,
         "stale": stale,
         "history": history.summary(conn),
+        "inbox": outreach.inbox_items(conn),
+        "followups": outreach.due(conn),
+        "insights": insights.build(conn),
         "tracks": [{"key": key, "name": t["name"], "about": t.get("about", ""), "bar": t.get("list_min_fit", 0),
                     "min_fit": t["min_fit"], "per_day": t["prepare_per_day"]} for key, t in config["tracks"].items()],
         "lanes": {k: lane["name"] for t in config["tracks"].values() for k, lane in t["lanes"].items()},

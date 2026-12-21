@@ -98,7 +98,38 @@ It then runs at 1:00 AM, with a second pass at 3:30 AM for your latest decisions
 3. Overnight, the form is filled up to its last page. Check the screenshot, then tap **Submit application**.
 4. The next run sends it.
 
-Forms on Workday and Lever are filled for you. For other sites, open the job page, apply with the prepared PDF, and tap **I applied myself**. It never tries to get past a CAPTCHA.
+Forms on Workday, Lever, Greenhouse and Ashby are filled for you. For other sites, open the job page, apply with the prepared PDF, and tap **I applied myself**. It never tries to get past a CAPTCHA.
+
+More on the dashboard:
+
+- **Follow-up tab:** applications due a nudge (7 and 14 days after you apply, if the employer hasn't answered), each with a draft you can copy, and the job email the inbox reader found. Tap **I sent it** after you follow up.
+- **Insights tab:** results by fit score, application site and track; why jobs were dropped; the skills most often missing in jobs you otherwise fit.
+- **On each prepared job:** **Cover letter** (from your claims only, saved as Word and PDF, attached on Greenhouse and Ashby forms) and **Contacts** (LinkedIn and Google searches for the recruiter or hiring manager, plus a short connection note).
+- **On each submitted job:** **Interview kit** (company research, likely questions with answer outlines, stories from your claims, questions to ask), **Debrief** (paste your notes after the interview: gaps to close and a thank-you draft) and **Offer helper** (the offer against local wage data and your floor, a counter figure, a negotiation script and contract questions; not legal advice).
+
+The AI writes these only when you tap the button; they are made on the next run.
+
+## Inbox (optional)
+
+The inbox reader looks at job email once a night: confirmations, rejections and interview requests go on the job's record, "confirm your email" links from application sites are opened in the Submitter's browser, and security codes are read while a form waits for one. It only reads. It never sends, replies, deletes or marks anything as read.
+
+1. Gmail: Google Account > Security > 2-Step Verification > **App passwords**. Make one called JobHunter. (Other mail services: set `inbox.imap_host` in `config.yaml` and make an app password there.)
+2. `.venv\Scripts\python -m jobhunter.inbox setup` and paste it. It's kept in Windows Credential Manager, never in a file.
+
+## Find more employers
+
+```
+.venv\Scripts\python -m jobhunter.discover "Company A" "Company B"
+.venv\Scripts\python -m jobhunter.discover "Company C" --url https://companyc.com/careers
+```
+
+It checks the public job boards (Greenhouse, Lever, Ashby, SmartRecruiters) and the careers page for links to them and to Workday, and shows what it found. Add `--write` to put them on your watchlist.
+
+## The dashboard stays on your PC
+
+The dashboard is a page on your own computer (`http://127.0.0.1:8791`). Nobody else can open it, and nothing about your search is put online.
+
+Putting it online, so you can check it from your phone, is possible, and it's **your choice**. It isn't built in, on purpose: the dashboard holds your resumes, your answers and where you applied, and how to publish that safely (a password, encryption, a private network or tunnel, a hosting service) is a decision about your own data that a starter project shouldn't make for you. If you want it, ask your AI assistant to walk you through the options and their risks, and pick the one you're comfortable with.
 
 ## Accounts
 
@@ -113,7 +144,9 @@ Workday employers each need their own account. The Submitter creates one with yo
 ## Your data
 
 - `private/` (your details, resumes, browser profile) and `data/` (job database, logs, dashboard) are git-ignored. Never commit them, especially in a public fork.
-- The dashboard listens on this PC only (`127.0.0.1`).
+- The dashboard listens on this PC only (`127.0.0.1`). See [The dashboard stays on your PC](#the-dashboard-stays-on-your-pc).
+- If you set up the inbox reader, it reads your job email over IMAP with an app password kept in Windows Credential Manager. Email text is not sent to the AI.
+- The interview kit lets the AI search the web for the employer (with Claude Code; other AIs use the posting only).
 - Your work history and the job postings go to the AI you chose for scoring and resumes, and your form answers go to it when a form is filled. Check that provider's data policy. Your address goes to OpenStreetMap's geocoder for commute times, and its coordinates to the OSRM route service.
 
 ## Use it fairly
@@ -130,6 +163,14 @@ Change anything you like, or build something new from it. You don't need to ask.
 | --- | --- |
 | `jobhunter/` | The pipeline: one module per step, run in order by `nightly.py` |
 | `jobhunter/ai.py` | The one place that talks to an AI |
+| `jobhunter/forms.py` | Greenhouse and Ashby form filling (`lever.py`, `workday.py` for those sites) |
+| `jobhunter/inbox.py` | Reads job email (optional) |
+| `jobhunter/outreach.py` | Follow-ups and contact search links |
+| `jobhunter/extras.py` | Cover letters, interview kit, debrief, offer helper |
+| `jobhunter/insights.py` | The Insights tab |
+| `jobhunter/discover.py` | Finds an employer's job feed |
+| `jobhunter/prefilter.py` | Optional keyword check before the AI screener |
+| `CHANGELOG.md` | What changed in each version |
 | `AGENTS.md` | Instructions for AI assistants (`CLAUDE.md` points to it) |
 | `docs/OVERVIEW.md` | What this is, what it isn't, limits and lessons |
 | `docs/index.html` | The dashboard page |

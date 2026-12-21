@@ -24,6 +24,10 @@ tracks:
     # Extra words worth a second look when a job was filtered out ("Near misses" on the dashboard).
     near_miss_words: [analyst, insights]
 
+    # Keyword check before the AI screener (config.yaml prefilter): 0 = off. Once the Insights tab shows a few weeks of
+    # results, a cutoff just under the jobs you kept (for example 0.1) saves AI calls on clear misses.
+    prefilter_min: 0
+
     # Lanes: the kinds of work within the track. Keywords are looked for in the full posting. The bonus moves
     # a lane up or down in the ranking.
     lanes:

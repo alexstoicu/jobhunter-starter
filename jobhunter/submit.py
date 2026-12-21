@@ -16,20 +16,33 @@ from pathlib import Path
 
 from jobhunter import PRIVATE, db
 from jobhunter.scout import load_settings
+from jobhunter.forms import AshbyApplication, GreenhouseApplication
 from jobhunter.lever import LeverApplication
 from jobhunter.workday import Escalation, WorkdayApplication
 
 PROFILE_DIR = PRIVATE / "browser"
 
 
-def ats_of(url):
+SUPPORTED = {"workday": WorkdayApplication, "lever": LeverApplication, "greenhouse": GreenhouseApplication,
+             "ashbyhq": AshbyApplication}
+
+
+def ats_of(url, source=None):
     host = (url or "").lower()
-    if "myworkdayjobs.com" in host:
+    if "myworkdayjobs.com" in host or "myworkdaysite.com" in host:
         return "workday"
+    if source in ("greenhouse", "lever"):  # postings shown on the employer's own site, e.g. ?gh_jid=
+        return source
     for name in ("greenhouse", "lever.co", "ashbyhq", "smartrecruiters", "icims", "successfactors", "taleo"):
         if name in host:
             return name.split(".")[0]
     return "other"
+
+
+def board_of(job):
+    """The Greenhouse board token: the watchlist feed of the job's employer."""
+    _, _, watchlist = load_settings()
+    return next((e["feed"] for e in watchlist if e["name"] == job["employer"] and e["kind"] == "greenhouse"), None)
 
 
 def submitted_today(conn):
@@ -49,8 +62,8 @@ def save(conn, job, status, record, reason=None):
 
 def process(conn, job, config, playwright, review_only, force_submit=False):
     cfg = config["submitter"]
-    ats = ats_of(job["url"])
-    if ats not in ("workday", "lever"):
+    ats = ats_of(job["url"], job.get("source"))
+    if ats not in SUPPORTED:
         record = {"needs_you": [{"step": "Start", "problem": f"The Submitter can't fill {ats} forms yet. "
                                  "Apply with the tailored PDF using the link."}], "answers": [], "screens": []}
         save(conn, job, "needs_you", record, f"{ats} not supported yet")
@@ -65,7 +78,11 @@ def process(conn, job, config, playwright, review_only, force_submit=False):
     context = playwright.chromium.launch_persistent_context(
         str(PROFILE_DIR), headless=not cfg["headed"], viewport={"width": 1280, "height": 900})
     page = context.pages[0] if context.pages else context.new_page()
-    app = (LeverApplication if ats == "lever" else WorkdayApplication)(page, job, conn, pdf, out, submit=may_submit)
+    extra = {}
+    if ats in ("greenhouse", "ashbyhq"):
+        cover = Path(job["resume_dir"]) / "cover_letter.pdf"
+        extra = {"board": board_of(job), "cover_path": cover if cover.exists() else None}
+    app = SUPPORTED[ats](page, job, conn, pdf, out, submit=may_submit, **extra)
     try:
         outcome = app.run()
         status = "submitted" if outcome == "submitted" else "ready"
@@ -112,6 +129,13 @@ def main(argv=None):
             "SELECT * FROM jobs WHERE status IN ('approved', 'submit_confirmed') ORDER BY rank_score DESC")]
     cap = config["submitter"]["cap_per_day"]
     with sync_playwright() as p:
+        from jobhunter import inbox
+        if inbox.pending_links(conn):  # confirm-your-email links from the inbox, in the same browser profile
+            context = p.chromium.launch_persistent_context(str(PROFILE_DIR), headless=not config["submitter"]["headed"])
+            try:
+                print(f"opened {inbox.open_links(conn, context)} verification link(s)")
+            finally:
+                context.close()
         for job in jobs:
             if submitted_today(conn) >= cap:
                 print(f"daily submission cap ({cap}) reached")

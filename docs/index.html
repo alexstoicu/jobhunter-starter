@@ -335,7 +335,7 @@ function card(j, i) {
     ${s ? `<div class="lists">${list("Matches", s.matched)}${list("Gaps", s.gaps)}</div>` : ""}
     <div class="pay">${pay}</div>
     ${section("Duties", j.duties)}${section("Requirements", j.requirements)}
-    ${resumeBlock(j)}${prepareBlock(j)}
+    ${resumeBlock(j)}${prepareBlock(j)}${extrasBlock(j)}
   </article>`;
 }
 
@@ -347,6 +347,9 @@ function prepareBlock(j) {
   if (d?.decision === "prepare" || j.status === "queued")
     return `<div class="decided ok">${j.picked_by === "auto" ? "Today's pick" : "Picked by you"} · the resume is built on the overnight run (1:00 AM)</div>
       ${j.status === "queued" ? `<div class="actions">${rejectBtn(j.id)}</div>` : ""}`;
+  if (j.status === "screened_out")
+    return d?.decision === "restore" ? `<div class="decided ok">Coming back: screened again and prepared overnight</div>`
+      : `<div class="actions"><button type="button" data-act="restore" data-id="${j.id}">Bring back</button></div>`;
   if (j.status !== "candidate") return "";
   return `<div class="actions"><button type="button" class="approve" data-act="prepare" data-id="${j.id}">Prepare application</button>${rejectBtn(j.id)}</div>`;
 }
@@ -383,7 +386,7 @@ function resumeBlock(j) {
 }
 
 // A decision you made that the nightly run hasn't applied yet.
-const PRE_STATE = { restore: ["filtered_out"], prepare: ["candidate"], approve: ["prepared"], submit: ["ready"], answers: ["needs_you"],
+const PRE_STATE = { restore: ["filtered_out", "screened_out"], prepare: ["candidate"], approve: ["prepared"], submit: ["ready"], answers: ["needs_you"],
   applied: ["prepared", "approved", "ready", "needs_you"], retry: ["needs_you"],
   reject: ["candidate", "queued", "prepared", "approved", "ready", "needs_you"] };
 function pending(j) {
@@ -438,6 +441,12 @@ document.addEventListener("click", async (e) => {
     const act = b.dataset.act;
     if (act === "pdf") openPdf(id);
     else if (act === "approve" || act === "prepare" || act === "submit" || act === "reject" || act === "applied" || act === "retry" || act === "restore" || act === "interview" || act === "declined") saveDecision(id, act, null);
+    else if (act === "cover" || act === "kit" || act === "followed_up") saveDecision(id, act, null);
+    else if (act === "debrief" || act === "offer") {
+      const notes = prompt(act === "debrief" ? "Your notes from the interview: who you met, what they asked, how it went."
+        : "The offer: pay, bonus, benefits, start date, anything else in it.");
+      if (notes && notes.trim()) saveDecision(id, act, notes.trim());
+    }
     else if (act === "answers") {
       const card = b.closest(".card"), given = {};
       card.querySelectorAll("[data-q]").forEach((el) => { if (el.value.trim()) given[el.dataset.q] = el.value.trim(); });
@@ -597,6 +606,67 @@ function jobsTab(d, track) {
     (rejected.length ? sec("Rejected by you", rejected, "", "last 14 days · ") : "");
 }
 
+const EXTRA_LABEL = { cover: "Cover letter", kit: "Interview kit", debrief: "Debrief", offer: "Offer helper" };
+const ul = (xs) => xs && xs.length ? `<ul>${xs.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
+const linkList = (links) => links.map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a>`).join(" · ");
+function extraOutput(kind, x) {
+  if (x.error) return `<p class="sub" style="color:var(--bad)">Failed: ${esc(x.error)}</p>`;
+  if (!x.done) return `<p class="sub">Requested · made on the next run</p>`;
+  const o = x.output || {};
+  if (kind === "cover") return `<div class="snippet">${esc(o.text || "")}</div>` +
+    (x.file ? `<p class="sub">Saved as ${esc(x.file)} in the job's folder. Greenhouse and Ashby forms get it attached.</p>` : "");
+  if (kind === "kit") return `<p><b>The company</b><br>${esc(o.company.summary)}</p>${ul(o.company.recent)}<p><b>Your angle</b><br>${esc(o.company.angle)}</p>
+    <p><b>Likely questions</b></p>${(o.questions || []).map((q) => `<details><summary>${esc(q.question)}</summary><p class="sub">${esc(q.why)}</p><div class="snippet">${esc(q.outline)}</div></details>`).join("")}
+    <p><b>Your stories</b></p>${(o.stories || []).map((s) => `<details><summary>${esc(s.title)}</summary><div class="snippet">Situation: ${esc(s.situation)}\nAction: ${esc(s.action)}\nResult: ${esc(s.result)}\nUse for: ${esc(s.fits)}</div></details>`).join("")}
+    <p><b>Ask them</b></p>${ul(o.ask_them)}<p><b>Check before you accept</b></p>${ul(o.check)}` +
+    ((o.claim_problems || []).length ? `<p class="sub" style="color:var(--bad)">Check these against your claims: ${esc(o.claim_problems.join("; "))}</p>` : "");
+  if (kind === "debrief") return `<p><b>Went well</b></p>${ul(o.went_well)}<p><b>Gaps to close</b></p>${ul(o.gaps)}<p><b>Next round</b></p>${ul(o.next_round)}<p><b>Thank-you note</b></p><div class="snippet">${esc(o.thank_you)}</div>`;
+  if (kind === "offer") return `<p>${esc(o.assessment)}</p><p><b>Counter:</b> ${money(o.counter)}</p><div class="snippet">${esc(o.script)}</div><p><b>Ask about the contract</b></p>${ul(o.contract_questions)}<p><b>Watch</b></p>${ul(o.watch)}`;
+  return "";
+}
+function extrasBlock(j) {
+  const open = ["prepared", "approved", "ready", "needs_you", "submit_confirmed"].includes(j.status);
+  if (!open && j.status !== "submitted") return "";
+  const asked = decisions[j.id]?.decision;
+  const kinds = open ? ["cover"] : ["kit", "debrief", "offer"];
+  const made = Object.entries(j.extras || {}).map(([k, x]) => `<details${x.done && !x.error ? "" : " open"}><summary>${EXTRA_LABEL[k]}</summary>${extraOutput(k, x)}</details>`).join("");
+  const btns = kinds.map((k) => asked === k && !(j.extras?.[k]?.requested >= decisions[j.id].at)
+    ? `<span class="ok">${EXTRA_LABEL[k]} requested · made on the next run</span>`
+    : `<button type="button" data-act="${k}" data-id="${j.id}">${j.extras?.[k] ? "Redo: " : ""}${EXTRA_LABEL[k]}</button>`).join("");
+  const c = j.contacts;
+  const contacts = c ? `<details><summary>Contacts</summary><p class="sub">These open LinkedIn or Google searches. Nothing is sent.</p><p>${linkList(c.links)}</p>
+    <p><b>Connection note</b> (under LinkedIn's 300 characters)</p><div class="snippet">${esc(c.note)}</div></details>` : "";
+  return `${made}${contacts}<div class="actions">${btns}</div>`;
+}
+function followTab(d) {
+  const kindLabel = { verify: "Confirm email", code: "Security code", received: "Application received", declined: "Not selected", interview: "Interview request", other: "Other" };
+  const inbox = d.inbox || [], fu = d.followups || [];
+  const fuHtml = fu.length ? fu.map((f) => `<article class="card"><h3><a href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">${esc(f.title)}</a></h3>
+    <div class="emp">${esc(f.employer)} · applied ${f.days} days ago · follow-up ${f.nudge} of 2</div>
+    <details><summary>Draft email</summary><div class="snippet">${esc(f.draft)}</div></details>
+    <details><summary>Who to send it to</summary><p>${linkList(f.links)}</p></details>
+    <div class="actions">${decisions[f.id]?.decision === "followed_up" ? `<span class="ok">Marked as sent</span>` : `<button type="button" class="approve" data-act="followed_up" data-id="${f.id}">I sent it</button>`}</div></article>`).join("")
+    : `<p class="empty">Nothing due. An application is due a follow-up 7 and 14 days after you apply, if the employer hasn't answered.</p>`;
+  const ibHtml = inbox.length ? `<div class="bars">${inbox.map((m) => `<div class="wl"><span>${esc(new Date(m.at).toLocaleDateString())} · <b>${esc(kindLabel[m.kind] || m.kind)}</b> · ${esc(m.subject)}</span>
+    <small>${m.employer ? esc(m.employer + " · " + m.title) : esc(m.sender)}${m.kind === "verify" ? (m.handled ? " · link opened" : m.has_link ? " · link opens on the next run" : "") : ""}</small></div>`).join("")}</div>`
+    : `<p class="empty">No job email in the last 21 days, or inbox reading isn't set up yet.</p>`;
+  return section("fu-due", "Follow-ups due", ` · ${fu.length}`, fuHtml) + section("fu-inbox", "Job email", ` · last 21 days · ${inbox.length}`, ibHtml);
+}
+function insightsTab(x) {
+  if (!x) return "";
+  const table = (rows) => rows.length ? `<div class="bars">${rows.map((r) => `<div class="wl"><span><b>${esc(r.group)}</b></span>
+    <small>${r.applied} applied · ${r.answered} answered · ${r.interview} interview${r.interview === 1 ? "" : "s"}${r.enough ? ` · ${r.interview_rate}% interview rate` : ""}</small></div>`).join("")}</div>` : `<p class="empty">No applications yet.</p>`;
+  const pairs = (rows) => rows.length ? `<div class="bars">${rows.map(([k, n]) => `<div class="wl"><span>${esc(k)}</span><small>${n}</small></div>`).join("")}</div>` : `<p class="empty">None.</p>`;
+  return `<p class="sub" style="margin-top:12px">${esc(x.fit_predicts)}</p>` +
+    section("in-fit", "Results by fit score", "", table(x.outcomes.fit)) +
+    section("in-site", "Results by application site", "", table(x.outcomes.site)) +
+    section("in-track", "Results by track", "", table(x.outcomes.track)) +
+    section("in-drop", "Why the Screener dropped jobs", "", pairs(x.reasons.dropped_by_screener)) +
+    section("in-mine", "Why you rejected prepared jobs", "", pairs(x.reasons.rejected_by_you)) +
+    section("in-gaps", "Skills most often missing", " · in jobs that were otherwise a fit",
+      x.skill_gaps.length ? `<div class="bars">${x.skill_gaps.map((g) => `<div class="wl"><span>${esc(g.gap)}</span><small>${g.jobs} jobs</small></div>`).join("")}</div>` : `<p class="empty">None yet.</p>`);
+}
+
 function render(d) {
   const count = (s) => (d.stats.by_status.find((r) => r.status === s) || {}).n || 0;
   const total = d.stats.by_status.reduce((a, r) => a + r.n, 0);
@@ -610,6 +680,8 @@ function render(d) {
   d.tracks.forEach((t, i) => { $("tab-track" + i).innerHTML = jobsTab(d, t); });
 
   $("tab-history").innerHTML = historyTab(d.history);
+  $("tab-follow").innerHTML = followTab(d);
+  $("tab-insights").innerHTML = insightsTab(d.insights);
   $("tab-stats").innerHTML =
     section("stats-reasons", "Why postings were filtered out", "", bars(d.stats.by_reason.slice(0, 15), "reason", "n", reasonInfo)) +
     section("stats-cands", "Candidates by employer", "", bars(d.stats.by_employer.filter((r) => r.candidates), "employer", "candidates")) +
@@ -627,7 +699,7 @@ function render(d) {
 
 // One tab per track, then the fixed ones.
 function buildTabs(d) {
-  const tabs = [...d.tracks.map((t, i) => ["track" + i, t.name]), ["history", "History"], ["stats", "Stats"], ["usage", "Usage"], ["watchlist", "Watchlist"]];
+  const tabs = [...d.tracks.map((t, i) => ["track" + i, t.name]), ["follow", "Follow-up"], ["history", "History"], ["insights", "Insights"], ["stats", "Stats"], ["usage", "Usage"], ["watchlist", "Watchlist"]];
   $("tabs").innerHTML = tabs.map(([k, name], i) => `<button role="tab" data-tab="${k}" aria-selected="${!i}">${esc(name)}</button>`).join("");
   $("panels").innerHTML = tabs.map(([k], i) => `<div id="tab-${k}"${i ? ' class="hidden"' : ""}></div>`).join("");
   document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => {

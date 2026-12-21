@@ -20,7 +20,7 @@ COLUMNS = ["id", "employer", "title", "track", "source", "location", "city", "wo
 SCREEN = ["lane", "role_type", "seniority", "drop_reason", "gaps", "red_flags"]
 # Milestone -> the event kinds that mean it. The first one counts, so a status that changes later loses nothing.
 MILESTONES = {"screened": ("screened",), "prepared": ("prepared",), "approved": ("approved",), "rejected_by_me": ("rejected",),
-              "applied": ("submitted",), "interview": ("phone_screen", "interview_scheduled", "interview"),
+              "applied": ("submitted",), "interview": ("phone_screen", "interview_scheduled", "interview", "interview_request"),
               "declined": ("employer_declined",), "closed": ("closed",), "expired": ("expired",)}
 WEEKLY = ("found", "excluded", "kept", "prepared", "applied", "interview", "declined")
 

@@ -4,6 +4,7 @@ The local dashboard (local.py) saves them in data/decisions.json:
 {"<job id>": {"decision": ..., "reason": ..., "answers": {...}, "at": ...}}.
 
   restore           on a near miss     -> read in full, screened and prepared, whatever rule had dropped it
+  restore           on a dropped job   -> screened again and prepared (your own pick)
   prepare           on a candidate     -> queued (your own pick; doesn't use a daily slot)
   approve / reject  on a prepared job  -> approved / rejected
   reject            on any open job    -> rejected for good (reposts are treated as duplicates)
@@ -12,6 +13,8 @@ The local dashboard (local.py) saves them in data/decisions.json:
   retry             on a needs_you job -> back to approved, for the Submitter to try again
   applied           on an open job     -> you applied by hand on the employer's site: marked submitted
   interview / declined  on a submitted job -> the employer's answer is recorded; the job stays submitted
+  followed_up       on a submitted job -> follow-up sent by you (counts toward the 7- and 14-day nudges)
+  cover / kit / debrief / offer  on any job -> an extras request (extras.py) with your notes; status unchanged
 Each entry is applied once: only when its "at" is newer than the job's decided_at.
 
 Run: .venv\\Scripts\\python -m jobhunter.decisions
@@ -71,6 +74,10 @@ def main(argv=None):
             if not restore(conn, int(job_id)):
                 continue  # tried again next run
             new = "queued"
+        elif status == "screened_out" and kind == "restore":
+            conn.execute("UPDATE jobs SET queued_on = ?, picked_by = 'me', screened_at = NULL WHERE id = ?",
+                         (date.today().isoformat(), int(job_id)))
+            new = "queued"
         elif status == "prepared" and kind in ("approve", "reject"):
             new = "approved" if kind == "approve" else "rejected"
         elif status == "ready" and kind == "submit":
@@ -86,6 +93,16 @@ def main(argv=None):
             label = "Interview stage" if kind == "interview" else "Not selected by employer"
             conn.execute("UPDATE jobs SET status_reason = ?, decided_at = ? WHERE id = ?", (label, at, int(job_id)))
             db.log_event(conn, int(job_id), "employer_declined" if kind == "declined" else "interview", "marked on the dashboard")
+            applied += 1
+            continue
+        elif kind in ("cover", "kit", "debrief", "offer", "followed_up"):
+            from jobhunter import extras
+            if kind == "followed_up":
+                db.log_event(conn, int(job_id), "followup_sent", "marked on the dashboard")
+            else:
+                extras.request(conn, int(job_id), kind, d.get("reason"))
+                db.log_event(conn, int(job_id), "extra_requested", kind)
+            conn.execute("UPDATE jobs SET decided_at = ? WHERE id = ?", (at, int(job_id)))
             applied += 1
             continue
         elif kind == "applied" and status in ("prepared", "approved", "ready", "needs_you", "submit_confirmed"):

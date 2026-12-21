@@ -16,7 +16,7 @@ from datetime import date
 
 import yaml
 
-from jobhunter import PRIVATE, ai, db, filters, wages
+from jobhunter import PRIVATE, ai, db, filters, prefilter, tailor, wages
 from jobhunter.scout import load_settings
 
 SCHEMA = {
@@ -222,7 +222,10 @@ def main(argv=None):
     # Previously scored jobs (being re-screened) go before never-screened ones.
     jobs = [dict(r) for r in conn.execute(
         "SELECT * FROM jobs WHERE status IN ('candidate', 'queued') AND screened_at IS NULL "
-        "ORDER BY fit_score IS NULL, posted DESC LIMIT ?", (limit,))]
+        "ORDER BY fit_score IS NULL, posted DESC")]
+    if not args.dry_run:  # clear misses are set aside without an AI call; the rest go best first
+        jobs = prefilter.run(conn, jobs, tailor.claims_index(bank)[0], config)
+    jobs = jobs[:limit]
     tracks = config["tracks"]
     jobs = [j for j in jobs if j["track"] in tracks]  # skip jobs of a track removed from tracks.yaml
     wage_table = wages.load(config, profile)
