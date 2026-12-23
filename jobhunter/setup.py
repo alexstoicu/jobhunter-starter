@@ -14,6 +14,13 @@ import yaml
 from jobhunter import PRIVATE, ROOT
 
 TEMPLATES = ROOT / "templates"
+HOW_WE_TALK = """
+How Job Hunter reaches you
+  The dashboard is where Job Hunter talks to you: applications to approve, questions it can't answer from your
+  answer bank, forms ready to submit. Nothing moves until you answer there, so look at it often
+  (python -m jobhunter.local).
+  Optional, and recommended: a short note in a "Job Hunter" folder in your mailbox when something new needs you,
+  at most one a night (python -m jobhunter.notify setup). It never sends email to anyone."""
 FILES = ("profile.yaml", "tracks.yaml", "watchlist.yaml", "claims.yaml", "answer_bank.yaml")
 # Text that only appears in the templates' made-up person.
 SAMPLE_TEXT = ("Jordan Sample", "jordan@example.com", "Example Analytics", "100 Example Street")
@@ -83,6 +90,10 @@ def main(argv=None):
     for p in missing + problems:
         print("TO DO:", p)
     print("Ready." if not missing + problems else f"{len(missing + problems)} thing(s) left to do.")
+    print(HOW_WE_TALK)
+    from jobhunter import inbox
+    if not inbox.stored_secret():
+        print("Email notes are not set up yet. To get them: python -m jobhunter.notify setup")
     return 1 if missing + problems else 0
 
 

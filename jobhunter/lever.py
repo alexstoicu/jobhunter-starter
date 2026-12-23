@@ -69,12 +69,18 @@ class LeverApplication:
         page.goto(url, wait_until="domcontentloaded")
         page.wait_for_selector("form", timeout=30000)
         page.wait_for_timeout(2500)
-        if page.locator("input[type='file'][name='resume']").count():
+        if not page.locator("input[type='file'][name='resume']").count():
+            self.record["needs_you"].append({"step": "Application", "question": "Resume",
+                                             "problem": "no resume upload box found on the form"})
+        else:
             page.locator("input[type='file'][name='resume']").first.set_input_files(str(self.pdf_path))
             page.wait_for_timeout(5000)  # Lever reads the resume and fills some fields itself
             self.record["answers"].append({"step": "Application", "question": "Resume", "answer": self.pdf_path.name,
                                            "source": "tailored resume"})
         self.fill_form()
+        if self.record["needs_you"]:
+            self.shot("needs_you")
+            raise Escalation(f"{len(self.record['needs_you'])} question(s) need you")
         self.shot("filled")
         if not self.submit:
             self.record["steps"].append("form filled; waiting for Submit")

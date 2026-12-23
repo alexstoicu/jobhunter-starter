@@ -13,7 +13,7 @@ import json
 import re
 import urllib.request
 
-from jobhunter import answers
+from jobhunter import answers, checks
 from jobhunter.workday import Escalation, _get
 
 GH_API = "https://boards-api.greenhouse.io/v1/boards/{board}/jobs/{id}?questions=true"
@@ -72,6 +72,9 @@ class FormApplication:
         self.open_form()
         self.upload()
         self.fill_form()
+        if self.record["needs_you"]:
+            self.shot("needs_you")
+            raise Escalation(f"{len(self.record['needs_you'])} question(s) need you")
         self.shot("filled")
         if not self.submit:
             self.record["steps"].append("form filled; waiting for Submit")
@@ -170,7 +173,10 @@ class GreenhouseApplication(FormApplication):
 
     def upload(self):
         box = self.page.locator("input[type=file]#resume")
-        if box.count():
+        if not box.count():
+            self.record["needs_you"].append({"step": "Application", "question": "Resume",
+                                             "problem": "no resume upload box found on the form"})
+        else:
             box.first.set_input_files(str(self.pdf_path))
             self.page.wait_for_timeout(3000)
             self.record["answers"].append({"step": "Application", "question": "Resume", "answer": self.pdf_path.name,
@@ -274,7 +280,10 @@ class AshbyApplication(FormApplication):
 
     def upload(self):
         box = self.page.locator("input[type=file]#_systemfield_resume")
-        if box.count():
+        if not box.count():
+            self.record["needs_you"].append({"step": "Application", "question": "Resume",
+                                             "problem": "no resume upload box found on the form"})
+        else:
             box.first.set_input_files(str(self.pdf_path))
             self.page.wait_for_timeout(6000)  # Ashby reads the resume and fills some fields itself
             self.record["answers"].append({"step": "Application", "question": "Resume", "answer": self.pdf_path.name,
@@ -314,16 +323,22 @@ class AshbyApplication(FormApplication):
             entry.locator("input, textarea").first.fill(str(reply))
         elif f["kind"] in ("location", "select"):
             box = entry.locator("[role=combobox]").first
-            box.fill(str(reply))
-            self.page.wait_for_timeout(1500)
-            self.page.locator("[role=option]").first.click()
+            for term in checks.search_terms(reply):
+                box.fill(term)
+                self.page.wait_for_timeout(1500)
+                options = self.page.locator("[role=option]")
+                j = checks.match_suggestion([t.strip() for t in options.all_inner_texts()], term)
+                if j is not None:
+                    options.nth(j).click()
+                    return
+            raise ValueError(f"no suggestion matched {reply!r}")
         elif f["kind"] == "radio" and f["options"] == ["Yes", "No"] and entry.get_by_role("button", name="Yes").count():
             entry.get_by_role("button", name=str(reply), exact=True).click()
         else:
             wanted = [str(reply)] if f["kind"] == "radio" else [p.strip() for p in str(reply).split(";")]
             if f["kind"] == "consent":
-                if str(reply).lower().startswith(("checked", "yes", "i agree", "true")):
-                    entry.locator("input[type=checkbox]").first.check(force=True)
+                cb = entry.locator("input[type=checkbox]").first
+                cb.set_checked(str(reply).lower().startswith(("checked", "yes", "i agree", "true")), force=True)
                 return
             for part in wanted:
                 if part not in f["options"]:

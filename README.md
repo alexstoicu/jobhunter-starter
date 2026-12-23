@@ -109,6 +109,18 @@ More on the dashboard:
 
 The AI writes these only when you tap the button; they are made on the next run.
 
+## How Job Hunter reaches you
+
+**The dashboard is where Job Hunter talks to you.** Applications to approve, questions it can't answer from your answer bank, and forms ready to submit all wait there. Nothing moves until you answer, so look at it often.
+
+**Email notes (optional, recommended):** after each nightly run, if something new needs you, Job Hunter leaves one short note in a folder called **Job Hunter** in your own mailbox. It never sends a note when nothing is new. The note is placed straight into that folder over the inbox connection: it isn't sent through a mail server, nobody else gets it, and it doesn't land in your main inbox. Plain code writes it, with no AI call.
+
+1. Make an app password (step 1 under Inbox below).
+2. `.venv\Scripts\python -m jobhunter.notify setup`. It creates the folder and leaves a welcome note there.
+3. Optional: turn on notifications for that folder in your mail app (Gmail app: Settings > your account > Manage labels > Job Hunter > Label notifications).
+
+Preview the next note without delivering it: `.venv\Scripts\python -m jobhunter.notify --test`.
+
 ## Inbox (optional)
 
 The inbox reader looks at job email once a night: confirmations, rejections and interview requests go on the job's record, "confirm your email" links from application sites are opened in the Submitter's browser, and security codes are read while a form waits for one. It only reads. It never sends, replies, deletes or marks anything as read.
@@ -127,7 +139,7 @@ It checks the public job boards (Greenhouse, Lever, Ashby, SmartRecruiters) and 
 
 ## The dashboard stays on your PC
 
-The dashboard is a page on your own computer (`http://127.0.0.1:8791`). Nobody else can open it, and nothing about your search is put online.
+The dashboard is a page on your own computer (`http://127.0.0.1:8792`). Nobody else can open it, and nothing about your search is put online.
 
 Putting it online, so you can check it from your phone, is possible, and it's **your choice**. It isn't built in, on purpose: the dashboard holds your resumes, your answers and where you applied, and how to publish that safely (a password, encryption, a private network or tunnel, a hosting service) is a decision about your own data that a starter project shouldn't make for you. If you want it, ask your AI assistant to walk you through the options and their risks, and pick the one you're comfortable with.
 
@@ -165,6 +177,7 @@ Change anything you like, or build something new from it. You don't need to ask.
 | `jobhunter/ai.py` | The one place that talks to an AI |
 | `jobhunter/forms.py` | Greenhouse and Ashby form filling (`lever.py`, `workday.py` for those sites) |
 | `jobhunter/inbox.py` | Reads job email (optional) |
+| `jobhunter/notify.py` | Leaves a note in your mailbox's Job Hunter folder when something needs you (optional) |
 | `jobhunter/outreach.py` | Follow-ups and contact search links |
 | `jobhunter/extras.py` | Cover letters, interview kit, debrief, offer helper |
 | `jobhunter/insights.py` | The Insights tab |
