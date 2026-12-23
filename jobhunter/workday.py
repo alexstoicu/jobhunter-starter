@@ -392,12 +392,13 @@ class WorkdayApplication:
             reply, source = mapped.get(f["key"], (None, "none"))
             current = f["current"]
             if reply is None:
-                if current and f["kind"] != "checkbox":
-                    self.record["answers"].append({"step": step, "question": f["label"], "answer": current,
-                                                   "source": "already on the form; the answer bank doesn't cover it"})
-                    continue
+                # Not in the answer bank: ask, even when the form already shows an answer (from the employer
+                # account or a draft). The dashboard shows that answer, so confirming it is one click.
                 entry = {"step": step, "question": f["label"], "kind": f["kind"], "options": f["options"]}
-                self.record["needs_you" if f["required"] else "skipped"].append(entry)
+                if current and f["kind"] != "checkbox":
+                    entry["current"] = current
+                    entry["required"] = True  # asked even when optional: the form would send it as it is
+                self.record["needs_you" if entry.get("required", f["required"]) else "skipped"].append(entry)
                 continue
             if current and checks.same_value(current, reply, f["kind"]):
                 self.record["answers"].append({"step": step, "question": f["label"], "answer": current, "source": source})

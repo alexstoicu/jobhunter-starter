@@ -1,10 +1,24 @@
 # What's new
 
-## Version 2.1 (December 2026): no more silent mistakes on application forms
+## Version 2.1 (December 2026): no more silent mistakes, and Job Hunter can reach you
 
 Version 2.1 fixes the ways a form could end up with a wrong or missing answer without anything telling you.
 Each fix came from a real application. A field that can't be filled correctly now stops the run and shows up
 on the dashboard as a question for you. Nothing is guessed, and nothing is sent without your OK, as before.
+
+**New: how Job Hunter reaches you**
+- **The dashboard is where Job Hunter talks to you,** and setup now says so: applications, questions and forms
+  wait there for you.
+- **Email notes (optional):** after a nightly run, if something new needs you (a question, a form ready to
+  submit, applications to approve, an employer's email, a step that failed), one short note goes into a
+  **Job Hunter** folder in your own mailbox. At most one a night, and none when nothing is new. It's placed straight
+  into that folder: it isn't sent through a mail server and it doesn't land in your main inbox. Set it up with
+  `python -m jobhunter.notify setup` (it uses the inbox reader's app password). Your mail app can notify you for
+  that folder if you want.
+- **Answers you haven't given are always asked:** if a Workday form already shows an answer (saved in your
+  employer account or a draft) to a question your answer bank doesn't cover, Job Hunter asks you instead of
+  keeping it. The dashboard shows the answer the form had, so keeping it is one click, and your reply goes into
+  your answer bank.
 
 **Fixed: wrong answers that went through unnoticed**
 - **Degrees (Workday):** the first option containing "Master" or "Bachelor" was picked, so a B.S. or M.Sc. could
@@ -13,7 +27,7 @@ on the dashboard as a question for you. Nothing is guessed, and nothing is sent 
   are checked and corrected.
 - **Answers already on the form (Workday):** answers saved in your employer account or on a draft from an earlier
   run were trusted as they were. They're now checked against your answer bank and corrected; if the bank
-  doesn't cover them, they're kept and listed on the dashboard so you can see them.
+  doesn't cover them, you're asked (see above).
 - **Interrupted applications (Workday):** a run that stopped partway left a half-entered work history, and later
   runs kept it. Every job and school is now rewritten from your claim bank, and missing ones are added.
 - **Search lists:** Workday's "How did you hear about us?" kind of question was never answered, because its
@@ -39,10 +53,13 @@ on the dashboard as a question for you. Nothing is guessed, and nothing is sent 
 - **Nightly run:** a step that failed because a library was missing was logged as "not built yet" and
   counted as fine. It now counts as a failure.
 
-**Tests:** `tests/test_checks.py` covers each of these cases. The checks live in `jobhunter/checks.py`, which needs
-no browser, so the tests run in a second.
+**Also fixed:** the README gave the dashboard address as `127.0.0.1:8791`; it's `127.0.0.1:8792`.
 
-**Upgrading from version 2:** pull the changes and run the tests. Nothing changes in `private/`. If you use
+**Tests:** `tests/test_checks.py` covers each of these cases and `tests/test_notify.py` the email notes. The checks
+live in `jobhunter/checks.py`, which needs no browser, so the tests run in a second.
+
+**Upgrading from version 2:** pull the changes and run the tests. Nothing changes in `private/`. For email notes,
+run `python -m jobhunter.notify setup`. If you use
 search-list questions such as "How did you hear about us?", you can give fallbacks in your answer bank,
 separated by `|`, for example `LinkedIn | Online Job Posting | Job Board`. Applications already marked
 ready were filled by the old code: run them again with `python -m jobhunter.submit --job ID --review-only` so they

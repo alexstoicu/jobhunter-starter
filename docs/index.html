@@ -416,10 +416,12 @@ function submissionBlock(j) {
   if (j.status === "needs_you") {
     const items = (s.needs_you || []).map((n, i) => {
       if (n.question && !n.problem) {
+        const cur = n.current || "";
         const input = n.options && n.options.length
-          ? `<select data-q="${esc(n.question)}"><option value="">Choose…</option>${n.options.map((o) => `<option>${esc(o)}</option>`).join("")}</select>`
-          : `<input data-q="${esc(n.question)}" type="text" placeholder="Your answer">`;
-        return `<div style="margin-top:10px"><b>${esc(n.question)}</b><br>${input}</div>`;
+          ? `<select data-q="${esc(n.question)}"><option value="">Choose…</option>${n.options.map((o) => `<option${o === cur ? " selected" : ""}>${esc(o)}</option>`).join("")}</select>`
+          : `<input data-q="${esc(n.question)}" type="text" placeholder="Your answer" value="${esc(cur)}">`;
+        const note = cur ? `<div class="sub">The form already had “${esc(cur)}”, but your answer bank doesn't cover this question. Keep it or change it.</div>` : "";
+        return `<div style="margin-top:10px"><b>${esc(n.question)}</b><br>${input}${note}</div>`;
       }
       return `<div style="margin-top:10px"><b>${esc(n.step || "")}</b>: ${esc(n.problem || "")}${n.details ? `<div class="snippet">${esc([].concat(n.details).join("\n"))}</div>` : ""}</div>`;
     }).join("");
