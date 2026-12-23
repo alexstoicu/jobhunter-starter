@@ -14,7 +14,7 @@ from urllib.parse import urlparse
 
 import yaml
 
-from jobhunter import PRIVATE, answers, vault
+from jobhunter import PRIVATE, answers, checks, vault
 
 NEXT_NAME = re.compile(r"^\s*(Save and Continue|Next|Continue|Submit)\s*$", re.I)
 
@@ -38,14 +38,6 @@ LEAVE_ALONE = {"formField-preferredCheck", "formField-skills", "formField-linked
                "formField-startDate", "formField-endDate", "formField-roleDescription", "formField-schoolName",
                "formField-school", "formField-degree"}
 
-# Degree wording differs per tenant; the first option containing one of these words wins.
-DEGREE_WORDS = [  # (how your degree may start, words to look for in the form's list)
-    (("ph", "doct", "d.", "md", "m.d", "jd", "j.d"), ("doctor", "ph.d", "phd")),
-    (("m",), ("master", "m.s", "msc", "m.sc", "ms ", "m.a", "ma ", "mba")),
-    (("b",), ("bachelor", "b.s", "bsc", "b.sc", "bs ", "b.a", "ba ")),
-    (("a",), ("associate", "a.a", "a.s")),
-    (("high", "ged"), ("high school", "ged", "secondary")),
-]
 WORK_ENTRIES = 10  # work history entries to enter, newest first
 
 # Runs in the page: describe every visible form field and tag it with data-jh-key.
@@ -209,10 +201,18 @@ class WorkdayApplication:
             self.settle()
         self.sign_in()
 
+        repeats = {}
         for _ in range(16):  # pages in the flow, with headroom for reloads
             self.wait_for_form()
             step = self.step_name()
             self.log(f"step: {step}")
+            repeats[step] = repeats.get(step, 0) + 1
+            if repeats[step] > 3:  # Save and Continue keeps returning the same page without showing an error
+                self.shot("stuck")
+                self.record["needs_you"].append({"step": step, "problem":
+                    "Save and Continue keeps returning to this page without an error message; something on it isn't "
+                    "accepted. Open the job page to finish it.", "details": self.errors()})
+                raise Escalation(f"stuck on {step}")
             if step.lower().startswith("review"):
                 return self.review()
             self.fill_page(step)
@@ -286,15 +286,20 @@ class WorkdayApplication:
 
     def account_state(self, timeout=25):
         """Wait until the page settles: "in" (signed in), "form" (a sign-in form), "verify" or "unknown"."""
+        form_seen = 0
         for _ in range(timeout * 2):
             if self.signed_in():
                 return "in"
             body = self.page.inner_text("body").lower()
             if "verify your" in body or "verification email" in body:
                 return "verify"
-            if self.password_box():
+            # The sign-in form lingers for a moment after a successful sign-in: count it only once it stays.
+            form_seen = form_seen + 1 if self.password_box() else 0
+            if form_seen >= 6:
                 return "form"
             self.page.wait_for_timeout(500)
+        if form_seen:
+            return "form"
         return "unknown"
 
     def sign_in(self):
@@ -360,38 +365,76 @@ class WorkdayApplication:
         handled = {(f["id"], f["label"]) for f in fields}
         self.record.setdefault("fields", []).extend(
             {"step": step, "id": f["id"], "label": f["label"][:60], "kind": f["kind"], "value": f["value"][:40]} for f in fields)
-        todo = []
+        todo, filled = [], []
         for f in fields:
             if f["kind"] == "file" or f["id"] in LEAVE_ALONE:
                 continue
             known = KNOWN.get(f["id"])
             if known and f["kind"] == "text":
-                self.set_text(f, _get(self.bank, known), source=known)
-            elif f["value"] and f["kind"] not in ("checkbox",) and f["value"].lower() not in ("select one", ""):
-                continue  # already filled (e.g. by Workday from the account)
-            else:
-                if f["kind"] == "select":
-                    f["options"] = self.select_options(f)
-                todo.append(f)
-        if not todo:
-            return handled
-        questions = [{k: f[k] for k in ("key", "label", "kind", "options", "required")} for f in todo]
-        mapped = answers.answer(self.conn, questions, self.job, self.salary)
+                value = _get(self.bank, known)
+                if value is None and f["required"]:
+                    self.record["needs_you"].append({"step": step, "question": f["label"],
+                                                     "problem": f"the answer bank has no {known}"})
+                self.set_text(f, value, source=known)
+                if value is not None:
+                    filled.append((f, str(value)))
+                continue
+            if f["kind"] == "select":
+                f["options"] = self.select_options(f)
+            # Values already on the form (from the Workday account or a saved draft) are checked too:
+            # an earlier run, or Workday itself, may have put a wrong answer there.
+            f["current"] = "" if f["value"].lower() in ("select one", "", "unchecked") else f["value"]
+            todo.append(f)
+        if todo:
+            questions = [{k: f[k] for k in ("key", "label", "kind", "options", "required", "current")} for f in todo]
+            mapped = answers.answer(self.conn, questions, self.job, self.salary)
         for f in todo:
             reply, source = mapped.get(f["key"], (None, "none"))
+            current = f["current"]
             if reply is None:
+                if current and f["kind"] != "checkbox":
+                    self.record["answers"].append({"step": step, "question": f["label"], "answer": current,
+                                                   "source": "already on the form; the answer bank doesn't cover it"})
+                    continue
                 entry = {"step": step, "question": f["label"], "kind": f["kind"], "options": f["options"]}
                 self.record["needs_you" if f["required"] else "skipped"].append(entry)
+                continue
+            if current and checks.same_value(current, reply, f["kind"]):
+                self.record["answers"].append({"step": step, "question": f["label"], "answer": current, "source": source})
+                continue
+            if current and f["kind"] in ("multiselect", "checkboxes"):
+                # Adding to a list that already holds a different answer would leave both: you decide.
+                self.record["needs_you"].append({"step": step, "question": f["label"], "problem":
+                    f"the form already shows {current!r}, but the answer bank says {reply!r}"})
                 continue
             try:
                 self.fill(f, reply)
                 self.record["answers"].append({"step": step, "question": f["label"], "answer": reply, "source": source})
+                filled.append((f, reply))
             except Exception as e:
                 self.record["needs_you"].append({"step": step, "question": f["label"], "problem": f"could not fill: {e}"})
+        self.read_back(step, filled)
         if self.record["needs_you"]:
             self.shot("needs_you")
             raise Escalation(f"{len(self.record['needs_you'])} question(s) need you on {step}")
         return handled
+
+    def read_back(self, step, filled):
+        """Read every field just filled back from the page: a value that didn't stick goes to you."""
+        if not filled:
+            return
+        self.page.wait_for_timeout(500)
+        now = {g["key"]: g for g in self.page.evaluate(EXTRACT_JS)}
+        by_id = {(g["id"], g["label"]): g for g in now.values()}
+        for f, reply in filled:
+            g = by_id.get((f["id"], f["label"])) or now.get(f["key"])
+            if g is None:
+                continue  # the field went away (e.g. a follow-up question that no longer applies)
+            shown = g["value"]
+            ok = not checks.stuck(f["kind"], f["id"], shown, reply)
+            if not ok:
+                self.record["needs_you"].append({"step": step, "question": f["label"], "problem":
+                    f"entered {reply!r} but the form shows {shown!r}"})
 
     def upload_resume(self):
         page, name = self.page, self.pdf_path.name
@@ -401,9 +444,20 @@ class WorkdayApplication:
             page.locator("[data-automation-id='delete-file']").last.click(force=True)
             page.wait_for_timeout(1500)
         inp = page.locator("input[type='file']")
-        if inp.count() and not attached.count():
+        if not attached.count():
+            if not inp.count():
+                self.record["needs_you"].append({"step": "My Experience", "question": "Resume",
+                                                 "problem": "no resume upload box found on this page"})
+                return
             inp.first.set_input_files(str(self.pdf_path))
-            page.wait_for_timeout(4000)
+            for _ in range(20):
+                page.wait_for_timeout(1000)
+                if attached.count():
+                    break
+            if not attached.count():
+                self.record["needs_you"].append({"step": "My Experience", "question": "Resume",
+                                                 "problem": f"uploaded {name} but the page doesn't show it"})
+                return
             self.record["answers"].append({"step": "My Experience", "question": "Resume", "answer": self.pdf_path.name,
                                            "source": "tailored resume"})
 
@@ -421,9 +475,16 @@ class WorkdayApplication:
             if part.count():
                 part.first.fill(val)
 
+    @staticmethod
+    def dom_click(loc):
+        """Click in the page itself: Workday's sticky Back/Save bar can sit on top of an element and take a mouse click."""
+        loc.evaluate("e => { e.scrollIntoView({block: 'center'}); e.click(); }")
+
     def _add_after(self, anchor):
         """Click the Add button that follows the anchor (a heading or the last entry's field)."""
-        anchor.locator("xpath=following::button[@data-automation-id='add-button'][1]").first.click(force=True)
+        # A DOM click: Workday's sticky Back/Save bar can sit on top of the button and take a mouse click.
+        anchor.locator("xpath=following::button[@data-automation-id='add-button'][1]").first.evaluate(
+            "b => { b.scrollIntoView({block: 'center'}); b.click(); }")
         self.page.wait_for_timeout(1200)
 
     def fill_experience(self):
@@ -431,27 +492,31 @@ class WorkdayApplication:
         bank = self._claims()
         titles = page.locator("[data-automation-id='formField-jobTitle']")
         roles = [r for r in bank["roles"] if r.get("employer")][:WORK_ENTRIES]
-        if titles.count() and titles.first.locator("input").first.input_value():
-            self._end_dates(roles)  # entries already there (saved draft, or Workday read them from the resume)
-            self.fill_education(bank)
-            return
+        if titles.count() > len(roles):
+            self.record["needs_you"].append({"step": "My Experience", "question": "Work experience",
+                "problem": f"the form has {titles.count()} jobs, the claim bank {len(roles)}: delete the extra ones"})
+        # Entries already on the form (a draft from an earlier, maybe interrupted, run) are rewritten from the
+        # claim bank, and missing ones added: never trust what is there.
         for i, r in enumerate(roles):
-            if i == 0:  # Work Experience comes first on the page, so its Add button is the first one
+            if i < titles.count():
+                pass
+            elif i == 0:  # Work Experience comes first on the page, so its Add button is the first one
                 page.locator("[data-automation-id='add-button']").first.click(force=True)
                 page.wait_for_timeout(1200)
             else:
                 self._add_after(page.locator("[data-automation-id='formField-roleDescription']").nth(i - 1))
+            if i >= titles.count():
+                raise Escalation(f"could not add work experience entry {i + 1}")
             nth = lambda name: page.locator(f"[data-automation-id='formField-{name}']").nth(i)
             nth("jobTitle").locator("input").first.fill(r["title"])
             nth("companyName").locator("input").first.fill(re.sub(r"\s*\(.*\)", "", r["employer"]))
             if r.get("location"):
                 nth("location").locator("input").first.fill(r["location"])
             current = str(r["end"]).lower() == "present"
-            if current:
-                cb = nth("currentlyWorkHere").locator("input[type='checkbox']").first
-                if not cb.is_checked():
-                    cb.click(force=True)
-                    page.wait_for_timeout(500)
+            cb = nth("currentlyWorkHere").locator("input[type='checkbox']").first
+            if cb.count() and cb.is_checked() != current:
+                self.dom_click(cb)
+                page.wait_for_timeout(500)
             self._month_year(nth("startDate"), str(r["start"]))
             desc = "\n".join("- " + b["text"] for b in r["bullets"])[:1800]
             nth("roleDescription").locator("textarea").first.fill(desc)
@@ -469,7 +534,7 @@ class WorkdayApplication:
             self._month_year(ends.nth(j), str(r["end"]))
 
     def pick_degree(self, box, degree):
-        want = next((words for starts, words in DEGREE_WORDS if degree.lower().startswith(starts)), (degree.lower(),))
+        """Pick the form's option for this degree: same level, and the same field (an M.Sc. is never "Master of Arts")."""
         button = box.locator("button[aria-haspopup='listbox']").first
         # Options of the open list only: the chips of already chosen schools are listboxes too.
         options = self.page.locator("xpath=//*[@role='listbox'][not(ancestor::*[@data-automation-id='multiSelectContainer'])]"
@@ -479,16 +544,16 @@ class WorkdayApplication:
             button.click()
             self.page.wait_for_timeout(700)
             texts = [t.strip() for t in options.all_inner_texts()]
-            if any(any(w in (t.lower() + " ") for w in want) for t in texts):
+            if checks.best_degree(texts, degree):
                 break
-        for j, t in enumerate(texts):
-            if any(w in (t.lower() + " ") for w in want):
-                options.nth(j).click()
-                self.page.wait_for_timeout(700)
-                shown = button.inner_text().strip()
-                if shown.lower() != t.lower():
-                    raise ValueError(f"degree shows {shown!r} after picking {t!r}")
-                return t
+        best = checks.best_degree(texts, degree)
+        if best:
+            options.nth(texts.index(best)).click()
+            self.page.wait_for_timeout(700)
+            shown = button.inner_text().strip()
+            if shown.lower() != best.lower():
+                raise ValueError(f"degree shows {shown!r} after picking {best!r}")
+            return best
         self.page.keyboard.press("Escape")
         raise ValueError(f"no degree option matched {degree}; options: {texts[:12]}")
 
@@ -548,6 +613,13 @@ class WorkdayApplication:
 
         for i, e in enumerate(bank["education"]):
             if i < schools.count() and done(i):
+                # Entered earlier (a draft, or Workday reading the resume): check the degree matches the claim bank.
+                degree_box = page.locator("[data-automation-id='formField-degree']").nth(i)
+                shown = degree_box.locator("button[aria-haspopup='listbox']").first.inner_text().strip()
+                if checks.degree_score(shown, e["degree"]) < 3:
+                    chosen = self.pick_degree(degree_box, e["degree"])
+                    self.record["answers"].append({"step": "My Experience", "question": f"Education: {e['degree']}",
+                                                   "answer": f"(degree corrected to {chosen})", "source": "claim bank"})
                 continue
             if i >= schools.count():
                 if i:
@@ -598,28 +670,57 @@ class WorkdayApplication:
             page.wait_for_timeout(500)
             page.locator("[role='listbox'] [role='option']").filter(has_text=re.compile(rf"^\s*{re.escape(reply)}\s*$")).first.click()
         elif kind == "multiselect":
+            # A search list: try each wording ("A | B | C") until one finds an option, then pick it.
             inp = box.locator("input").first
-            inp.click()
-            inp.fill(reply.split(">")[-1].strip())
-            inp.press("Enter")
-            page.wait_for_timeout(1500)
-            option = page.locator("[data-automation-id='promptOption'], [role='option']").filter(has_text=reply.split(">")[-1].strip())
-            option.first.click()
-            page.wait_for_timeout(500)
-            page.keyboard.press("Escape")
+            tried = []
+            for term in checks.search_terms(reply):
+                inp.click()
+                inp.fill(term)
+                inp.press("Enter")
+                page.wait_for_timeout(1500)
+                option = page.locator("[data-automation-id='promptOption'], [role='option']").filter(
+                    has_text=re.compile(re.escape(term), re.I))
+                if option.count():
+                    option.first.click()
+                    page.wait_for_timeout(500)
+                    break
+                tried.append(term)
+                inp.fill("")
+            # The list stays open after a pick and covers the next fields: Escape, then click the empty margin.
+            prompt = page.locator("[data-automation-id='promptOption']")
+            for _ in range(3):
+                if not prompt.first.is_visible():
+                    break
+                page.keyboard.press("Escape")
+                page.wait_for_timeout(300)
+                if prompt.first.is_visible():
+                    page.mouse.click(10, 450)
+                    page.wait_for_timeout(400)
+            if not self.box(f).locator("[data-automation-id='selectedItem']").count():
+                raise ValueError(f"no option found for {', '.join(tried) or reply}")
         elif kind == "radio":
             box.get_by_text(reply, exact=True).first.click()
         elif kind == "checkbox":
             cb = box.locator("input[type='checkbox']").first
             want = reply.lower().startswith(("checked", "yes", "i agree", "true"))
             if cb.is_checked() != want:  # click only to change state; Workday checkboxes toggle on any click
-                cb.click(force=True)
+                self.dom_click(cb)
                 page.wait_for_timeout(400)
         elif kind == "checkboxes":
             for part in [p.strip() for p in reply.split(";")]:
-                box.get_by_text(part, exact=True).first.click()
+                label = box.get_by_text(part, exact=True).first
+                cb = label.locator("xpath=ancestor-or-self::*[.//input[@type='checkbox']][1]//input[@type='checkbox']").first
+                if not cb.count():
+                    raise ValueError(f"no checkbox for {part!r}")
+                if not cb.is_checked():  # a click on a ticked box would untick it
+                    label.click()
+                    page.wait_for_timeout(300)
+                if not cb.is_checked():
+                    raise ValueError(f"{part!r} did not tick")
         elif kind == "date":
-            d = date.fromisoformat(reply) if re.match(r"\d{4}-\d{2}-\d{2}", reply) else date.today()
+            if not re.match(r"\d{4}-\d{2}-\d{2}", reply):
+                raise ValueError(f"not a date: {reply!r}")
+            d = date.fromisoformat(reply[:10])
             for sel, val in (("dateSectionMonth-input", f"{d.month:02d}"), ("dateSectionDay-input", f"{d.day:02d}"),
                              ("dateSectionYear-input", str(d.year))):
                 part = box.locator(f"[data-automation-id='{sel}']")
@@ -631,17 +732,32 @@ class WorkdayApplication:
 
     # --- review / submit -------------------------------------------------------------
 
+    def check_review(self, text):
+        """Problems seen on the Review page: the last check before your Submit tap."""
+        claims = self._claims()
+        contact = {label: _get(self.bank, f"contact.{key}") for label, key in
+                   (("first name", "first_name"), ("last name", "last_name"), ("email", "email"), ("phone", "phone"))}
+        roles = [r for r in claims["roles"] if r.get("employer")][:WORK_ENTRIES]
+        edu = claims.get("education") or []
+        return checks.review_problems(text, contact, [r["title"] for r in roles], [e["school"] for e in edu],
+                                      [e["degree"] for e in edu], self.pdf_path.name)
+
     def review(self):
         self.shot("Review")
         self.record["review_text"] = self.page.inner_text("main")[:20000] if self.page.locator("main").count() else ""
+        problems = self.check_review(self.record["review_text"] or self.page.inner_text("body"))
+        if problems:
+            self.record["needs_you"].append({"step": "Review", "problem": "The Review page doesn't match your records.",
+                                             "details": problems})
+            raise Escalation(f"review check: {problems[:2]}")
         if not self.submit:
             self.record["steps"].append("stopped at Review")
             return "ready"
         self.click(self.next_button())  # labelled Submit on the Review page
         self.settle(4000)
         self.shot("Submitted")
-        body = self.page.inner_text("body").lower()
-        if "application submitted" in body or "thank you" in body or "successfully" in body:
+        body = self.page.inner_text("body")
+        if checks.confirmed(body, self.step_name().lower().startswith("review"), self.errors()):
             self.record["steps"].append("submitted")
             return "submitted"
         self.record["needs_you"].append({"step": "Review", "problem": "Clicked Submit but did not see a confirmation.",

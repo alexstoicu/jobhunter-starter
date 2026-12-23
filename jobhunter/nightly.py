@@ -77,7 +77,11 @@ def main():
                     failed.append(name)
                     print(f"{name} exited: {e.code}")
             except ModuleNotFoundError as e:
-                print(f"{name} skipped: {e}")  # step not built yet
+                if e.name != module:  # a library the step needs is missing: that is a failure
+                    failed.append(name)
+                    traceback.print_exc()
+                else:
+                    print(f"{name} skipped: {e}")  # step not built yet
             except Exception:
                 failed.append(name)
                 traceback.print_exc()

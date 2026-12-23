@@ -29,6 +29,10 @@ For each question return the answer to enter, or null when the facts don't settl
 - For dropdown, radio and multi-select questions, the answer must be one of the listed options,
   copied exactly. Pick the option that matches the fact (e.g. fact "Mobile" -> option
   "Mobile / Cell phone"). If no option matches the fact, answer null.
+- A select or multi-select with an empty options list is a search box: answer with the words to search for,
+  taken from the facts; list fallback wordings separated by " | " (they are tried in order).
+- "current" is what the form already shows (filled earlier, possibly wrongly). Ignore it when answering:
+  answer from the facts only. If the facts don't settle the question, answer null.
 - For yes/no questions answer with the option text ("Yes"/"No").
 - For checkboxes answer "checked" or "unchecked".
 - "Have you worked for <company> before?": answer from prior_employment; if the company is not listed
